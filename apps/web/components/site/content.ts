@@ -26,6 +26,12 @@ export const site = {
     secondary: { href: "#contacto", label: "Solicitar información" },
     connects: ["Colegio", "Cafetería", "Punto de venta", "PIKAS Cash"],
   },
+  valley: {
+    eyebrow: "El valle de PIKAS · Colegio",
+    title: "Cada estudiante, en su lugar.",
+    lede: "El colegio registra a sus estudiantes una vez. La cafetería y el punto de venta trabajan desde ese mismo registro.",
+    alt: "Pantalla Estudiantes de PIKAS con cuatro estudiantes ficticios del Colegio Horizonte, su grado y su estado.",
+  },
   fiction: "Pantallas reales de PIKAS con datos ficticios del colegio de demostración Colegio Horizonte.",
   system: {
     eyebrow: "Cómo funciona",

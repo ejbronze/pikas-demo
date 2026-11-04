@@ -128,6 +128,42 @@
   .site-story-dots li[data-active]{background:var(--primary);color:#fff;border-color:var(--primary)}
 }
 
+/* El valle de PIKAS, chapter 1 (components/site/valley-walk.tsx). Default = static illustrated panel: copy, the
+   real screen and PIKAS with a flower over a valley band. [data-live] (wide screens, motion allowed, JS) turns it
+   into a pinned scroll stage; the component drives transforms from scroll progress. */
+.site-valley{position:relative;background:linear-gradient(180deg,var(--brand-cream),#e8f8f8);--valley-far:#bdebec;--valley-mid:#8ed3a6;--valley-near:#3baa6e;--valley-path:#fff4e0}
+.site-valley-stage{position:relative;display:grid;gap:1.75rem;padding:3.5rem max(1.25rem,env(safe-area-inset-right)) 9rem max(1.25rem,env(safe-area-inset-left));max-width:76rem;margin-inline:auto;overflow:hidden}
+.site-valley-layers{position:absolute;inset:auto 0 0 0;height:9rem;pointer-events:none}
+.site-valley-layer{position:absolute;inset:auto 0 0 0;width:130%;will-change:transform}
+.site-valley-layer svg{display:block;width:100%;height:auto}
+.site-valley-far{bottom:45%}.site-valley-far path{fill:var(--valley-far)}
+.site-valley-mid{bottom:22%}.site-valley-mid path{fill:var(--valley-mid)}
+.site-valley-near{bottom:0}.site-valley-near path{fill:var(--valley-near)}.site-valley-near .site-valley-path{fill:var(--valley-path)}
+.site-valley-copy{position:relative;z-index:1;max-width:30rem}
+.site-valley-screen{position:relative;z-index:1;min-width:0}
+@media(max-width:767px){.site-valley-stage{padding-bottom:10.5rem}.site-valley-screen .site-shot-img{max-height:30rem;object-fit:cover;object-position:top}}
+.site-valley-pikas{position:absolute;z-index:2;right:max(1rem,4%);bottom:1.5rem;width:6.5rem;aspect-ratio:320/424}
+.site-valley-pikas img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.site-valley-still{position:absolute;inset:0;transition:opacity .18s}
+.site-valley-walk{transition:opacity .18s}
+.site-valley-flower{position:absolute;left:0;top:0;z-index:3;width:clamp(26px,2.4vw,38px);height:auto;will-change:transform,opacity;pointer-events:none}
+.site-valley>.site-fiction{margin:0;padding-bottom:2rem}
+@media(min-width:768px){
+  .site-valley-stage{grid-template-columns:minmax(0,4fr) minmax(0,6fr);align-items:center;gap:3rem;padding-block:5rem 10rem}
+  .site-valley-layers{height:12rem}
+  .site-valley-pikas{left:max(1.25rem,3%);right:auto;bottom:2rem;width:8rem}
+}
+/* Live: one 100vh stage pinned inside a tall track. */
+.site-valley[data-live] .site-valley-track{height:420vh}
+.site-valley[data-live] .site-valley-stage{position:sticky;top:0;display:block;height:100vh;height:100svh;max-width:none;padding:0}
+.site-valley[data-live] .site-valley-layers{height:auto;inset:0}
+.site-valley[data-live] .site-valley-far{bottom:30%}.site-valley[data-live] .site-valley-mid{bottom:16%}
+.site-valley[data-live] .site-valley-copy{position:absolute;left:max(1.25rem,5%);top:16%;max-width:26rem;will-change:opacity,transform}
+.site-valley[data-live] .site-valley-screen{position:absolute;right:max(1.25rem,4%);top:16%;width:min(52vw,46rem);will-change:opacity,transform}
+.site-valley[data-live] .site-valley-pikas{left:0;bottom:12%;width:clamp(110px,12vw,180px);transform-origin:left bottom;will-change:transform}
+@media(min-width:768px) and (max-aspect-ratio:1/1){.site-valley[data-live] .site-valley-screen{left:max(1.25rem,8%);right:max(1.25rem,8%);top:37%;width:auto}.site-valley[data-live] .site-valley-pikas{bottom:5%}}
+@media(min-width:768px) and (max-width:1023px) and (min-aspect-ratio:1/1){.site-valley[data-live] .site-valley-copy{max-width:19rem}.site-valley[data-live] .site-valley-copy .site-lede{font-size:1rem}}
+
 /* Audiences */
 .site-audiences{display:grid;gap:4rem}
 .site-audience{min-width:0}
