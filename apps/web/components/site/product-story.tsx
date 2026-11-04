@@ -38,7 +38,7 @@ export function ProductStory() {
         </div>)}
       </div>
       <ol ref={dots} className="site-story-dots" aria-hidden>{steps.map((s, i) => <li key={s.id} data-active={i === active || undefined}>{s.label}</li>)}</ol>
-      <StoryValley steps={list} dots={dots} count={steps.length} />
+      <StoryValley steps={list} dots={dots} count={steps.length} line={site.story.valleyLine} />
     </div>
   </div>;
 }

@@ -1,7 +1,8 @@
 "use client";
 // El valle de PIKAS inside the product story (mascot proposal §7, AGENT_BRIEF §7). Under the sticky product
 // frame, PIKAS walks a valley path in step with the page scroll: one flower grows per story step, and as PIKAS
-// passes it the flower is picked and settles on that step's label chip. Walking plays only while the page is
+// passes it the flower is picked and settles on that step's label chip. At the end of the story every flower
+// goes onto a small haypile (everything gathered in one place) and PIKAS celebrates (SUC-02). Walking plays only while the page is
 // scrolling; when scrolling stops PIKAS stands still (FND-02), and at the end of the story holds a flower
 // (FND-09). Large screens with motion allowed only (where the sticky frame exists); elsewhere this renders
 // nothing and the story reads exactly as before. Decorative: the steps carry all of the meaning.
@@ -10,10 +11,14 @@ import { PikasMascot, assetUrl, motionFiles } from "@pikas/ui/mascot";
 import flowerIcon from "@pikas/ui/assets/mascot/master/pikas-flower-icon.svg";
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+// The haypile at the end of the path: a small stack of the same flowers (px from the pile's left, on the ground).
+const PILE_W = 96;
+const PILE: [number, number][] = [[4, 0], [30, 0], [56, 0], [17, -18], [43, -18]];
 
-export function StoryValley({ steps, dots, count }: { steps: RefObject<HTMLOListElement | null>; dots: RefObject<HTMLOListElement | null>; count: number }) {
+export function StoryValley({ steps, dots, count, line }: { steps: RefObject<HTMLOListElement | null>; dots: RefObject<HTMLOListElement | null>; count: number; line: string }) {
   const [live, setLive] = useState(false);
-  const [pose, setPose] = useState<"stand" | "walk" | "flower">("stand");
+  const [pose, setPose] = useState<"stand" | "walk" | "flower" | "celebrate">("stand");
+  const [piled, setPiled] = useState(false);
   const strip = useRef<HTMLDivElement>(null), pikas = useRef<HTMLDivElement>(null), near = useRef<HTMLDivElement>(null);
   const flowers = useRef<(HTMLImageElement | null)[]>([]);
 
@@ -34,8 +39,11 @@ export function StoryValley({ steps, dots, count }: { steps: RefObject<HTMLOList
       // progress through the story: the viewport's middle line travelling from the first step to the last
       const r = list.getBoundingClientRect(), mid = innerHeight / 2;
       const p = clamp((mid - r.top) / Math.max(1, r.height));
-      const W = s.clientWidth, pw = pk.offsetWidth;
-      const x = p * (W - pw);
+      const W = s.clientWidth, H = s.clientHeight, pw = pk.offsetWidth;
+      // walk 0 → 0.7 up to the haypile at the end of the path; from 0.78 every flower goes onto the pile (before
+      // the sticky frame releases near the end of the last step)
+      const walkEnd = W - PILE_W - pw - 12;
+      const walkT = clamp(p / 0.7), x = walkT * walkEnd, piled = p >= 0.78;
       pk.style.transform = `translateX(${x}px)`;
       near.current!.style.transform = `translateX(${-p * 18}%)`;
       const center = x + pw * 0.55;
@@ -43,25 +51,33 @@ export function StoryValley({ steps, dots, count }: { steps: RefObject<HTMLOList
       const chips = dots.current ? [...dots.current.children] as HTMLElement[] : [];
       flowers.current.forEach((f, i) => {
         if (!f) return;
-        const fw = f.offsetWidth, growX = ((i + 0.5) / count) * W;
-        const chip = chips[i];
-        if (center >= growX && chip) {
+        const fw = f.offsetWidth, growX = ((i + 0.5) / count) * (walkEnd + pw * 0.5);
+        const chip = chips[i], ground = H - fw - 14;
+        f.style.transitionDelay = piled ? `${i * 90}ms` : "0ms";
+        if (piled) {
+          const [dx, dy] = PILE[i % PILE.length];
+          f.style.transform = `translate(${W - PILE_W + dx}px, ${ground + dy}px)`;
+          if (chip) delete chip.dataset.collected;
+        } else if (center >= growX && chip) {
           const c = chip.getBoundingClientRect();
           f.style.transform = `translate(${c.left - sRect.left - fw * 0.35}px, ${c.top - sRect.top + (c.height - fw) / 2}px) scale(.55)`;
           chip.dataset.collected = "";
         } else {
-          f.style.transform = `translate(${growX - fw / 2}px, ${s.clientHeight - fw - 18}px)`;
+          f.style.transform = `translate(${growX - fw / 2}px, ${ground}px)`;
           if (chip) delete chip.dataset.collected;
         }
       });
-      if (p >= 1) setPose("flower");
+      setPiled(piled);
+      if (piled) setPose("celebrate");
+      else if (walkT >= 1) setPose("flower");
       else if (p !== last && last !== -1) setPose("walk");
+      else setPose(pose => (pose === "celebrate" || pose === "flower" ? "stand" : pose));
       last = p;
     };
     const onScroll = () => {
       if (!ticking) { ticking = true; requestAnimationFrame(() => { frame(); ticking = false; }); }
       clearTimeout(idle);
-      idle = setTimeout(() => setPose(pose => (pose === "flower" ? pose : "stand")), 180);
+      idle = setTimeout(() => setPose(pose => (pose === "walk" ? "stand" : pose)), 180);
     };
     addEventListener("scroll", onScroll, { passive: true });
     addEventListener("resize", onScroll);
@@ -83,8 +99,10 @@ export function StoryValley({ steps, dots, count }: { steps: RefObject<HTMLOList
     <div ref={pikas} className="site-story-valley-pikas" data-pose={pose}>
       {/* WALK-01 loops inside its SVG, so walking and standing are two images swapped by scroll activity. */}
       <img src={assetUrl(motionFiles["WALK-01"])} alt="" draggable={false} data-mascot="WALK-01" data-animated="true" className="site-story-valley-walk" />
-      <PikasMascot id="FND-02" size={120} className="site-story-valley-stand" />
-      <PikasMascot id="FND-09" size={120} className="site-story-valley-done" />
+      <PikasMascot id="FND-02" size={96} className="site-story-valley-stand" />
+      <PikasMascot id="FND-09" size={96} className="site-story-valley-done" />
+      <PikasMascot id="SUC-02" size={160} className="site-story-valley-celebrate" />
     </div>
+    <p className="site-story-valley-line" data-show={piled || undefined}>{line}</p>
   </div>;
 }

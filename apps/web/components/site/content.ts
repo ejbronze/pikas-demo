@@ -46,6 +46,7 @@ export const site = {
   story: {
     eyebrow: "Producto",
     title: "Así se ve un día de cafetería con PIKAS.",
+    valleyLine: "Todo conectado.",
     steps: [
       { id: "colegio", label: "Colegio", title: "El colegio prepara a sus estudiantes", text: "Estudiantes, grado y matrícula en un solo lugar. El colegio decide qué cafetería puede atenderlos, sin hojas de cálculo sueltas.", shot: "colegio-estudiantes", mobile: "colegio-estudiantes-m", alt: "Pantalla Estudiantes de PIKAS con cuatro estudiantes ficticios, su grado, su estado y el acceso a PIKAS Cash." },
       { id: "cafeteria", label: "Cafetería", title: "La cafetería pone su operación en marcha", text: "La cafetería sabe qué administra y qué le falta: cajas, personal con acceso y productos, con una guía de puesta en marcha.", shot: "cafeteria-hoy", mobile: "cafeteria-hoy-m", alt: "Pantalla Hoy de la cafetería: colegio, sede y cafetería que administra, y la guía de puesta en marcha con sus pasos completos." },
