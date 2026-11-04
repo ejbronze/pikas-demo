@@ -5,12 +5,11 @@ import { BrandLogo } from "../components/brand-logo";
 import { SiteHeader } from "../components/site/site-header";
 import { ProductStory } from "../components/site/product-story";
 import { ProductShot } from "../components/site/product-shot";
-import { ValleyWalk } from "../components/site/valley-walk";
 import { site } from "../components/site/content";
 import "./site.css";
 
-// Public PIKAS website (Brand & Public Experience). Server-rendered; only the header menu, the valley walk and
-// the product story are client components. Every product image is a real PIKAS screen with fictional demo data.
+// Public PIKAS website (Brand & Public Experience). Server-rendered; only the header menu and the product
+// story are client components. Every product image is a real PIKAS screen with fictional demo data.
 export const metadata: Metadata = {
   title: { absolute: site.meta.title },
   description: site.meta.description,
@@ -57,8 +56,6 @@ export default function Home() {
         </div>
         <p className="site-wrap site-fiction">{site.fiction}</p>
       </section>
-
-      <ValleyWalk />
 
       <section id="como-funciona" className="site-section" aria-labelledby="sistema-title">
         <div className="site-wrap">

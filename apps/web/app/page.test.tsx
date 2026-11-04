@@ -67,16 +67,13 @@ describe("public PIKAS website", () => {
   it("mascot use stays within the website set: decorative, at most one animated", () => {
     const html = render();
     const ids = [...html.matchAll(/data-mascot="([A-Z0-9-]+)"/g)].map(m => m[1]);
-    expect(ids.sort()).toEqual(["FND-03", "FND-06", "FND-09", "FND-09"]);
+    expect(ids.sort()).toEqual(["FND-03", "FND-06", "FND-09"]);
     expect(html.match(/data-animated="true"/g)).toHaveLength(1);
     expect([...html.matchAll(/<img[^>]*data-mascot[^>]*>/g)].every(m => m[0].includes('alt=""'))).toBe(true);
   });
-  it("valley chapter: server markup is the static panel (real capture, copy, PIKAS still); the walk only runs client-side", () => {
+  it("the story valley walk is client-only: the server markup carries no walk cycle and no extra mascot", () => {
     const html = render();
-    expect(html).toContain('id="valle"');
-    expect(html).not.toContain("data-live");
-    expect(text(html)).toContain(site.valley.title);
-    expect(html).toMatch(/id="valle"[\s\S]*data-shot="colegio-estudiantes"[\s\S]*id="como-funciona"/);
     expect(html).not.toContain('data-mascot="WALK-01"');
+    expect(html).not.toContain("site-story-valley");
   });
 });
