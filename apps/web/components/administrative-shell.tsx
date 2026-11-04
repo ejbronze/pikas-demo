@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Building2, CircleUser, Home, LifeBuoy, LogOut, MonitorPlay, MoreHorizontal, ReceiptText, ShieldCheck, Users, UsersRound, Utensils, WalletCards } from "lucide-react";
+import { BarChart3, Building2, CircleHelp, CircleUser, Home, LifeBuoy, LogOut, MonitorPlay, MoreHorizontal, ReceiptText, ShieldCheck, Users, UsersRound, Utensils, WalletCards } from "lucide-react";
 import { BrandLogo } from "./brand-logo";
 
 // Wave C: one structural shell for Platform, Account, School and Cafeteria administration.
@@ -62,6 +62,7 @@ export function AdministrativeShell({ tone, area, homeHref, context, switcher, n
       <Icon aria-hidden className="shrink-0" size={18} /><span className={variant === "mobile" ? "max-w-full hyphens-auto text-center" : "min-w-0 break-words"}>{item.label}</span></Link>;
   };
   const supportLink = (className: string) => <Link className={className} href={`/soporte?desde=${encodeURIComponent(path)}`}><LifeBuoy aria-hidden size={18} />Reportar un problema</Link>;
+  const helpLink = (className: string) => <Link className={className} href={`/ayuda?desde=${encodeURIComponent(path)}`}><CircleHelp aria-hidden size={18} />Ayuda</Link>;
   const logoutForm = (className: string) => <form method="post" action="/api/auth/logout"><button className={className}><LogOut aria-hidden size={18} />Cerrar sesión</button></form>;
   return <div className="admin-ux min-h-screen bg-slate-50 md:grid md:grid-cols-[216px_minmax(0,1fr)] lg:grid-cols-[248px_minmax(0,1fr)]" data-testid="admin-shell">
     <aside className={`sticky top-0 hidden h-screen flex-col overflow-y-auto p-3 text-white md:flex lg:p-4 ${t.aside}`}>
@@ -70,6 +71,7 @@ export function AdministrativeShell({ tone, area, homeHref, context, switcher, n
       <nav className="mt-6 space-y-1" aria-label={navLabel}>{grouped(nav, "side")}</nav>
       <div className="mt-auto space-y-2 border-t border-white/15 pt-3">
         <p className="flex items-start gap-2 px-1 text-sm"><CircleUser aria-hidden className="mt-0.5 shrink-0" size={18} /><span className="min-w-0 break-words"><span className="block font-bold">{account.name}</span><span className="block text-xs text-white/70">{account.role}</span></span></p>
+        {helpLink(`nav-link w-full ${t.idle}`)}
         {support && supportLink(`nav-link w-full ${t.idle}`)}
         {logout && logoutForm(`nav-link w-full ${t.idle}`)}
       </div>
@@ -85,6 +87,7 @@ export function AdministrativeShell({ tone, area, homeHref, context, switcher, n
           <div className="absolute right-0 top-full z-50 mt-1 w-72 max-w-[calc(100vw-1.5rem)] space-y-3 rounded-xl border bg-white p-3 shadow-lg">
             <p className="text-sm"><span className="block font-bold">{account.name}</span><span className="text-slate-500">{account.role}</span></p>
             {canSwitch && <ContextSwitcher switcher={switcher} compact />}
+            {helpLink("btn-secondary w-full")}
             {support && supportLink("btn-secondary w-full")}
             {logout && logoutForm("btn-secondary w-full")}
           </div>
