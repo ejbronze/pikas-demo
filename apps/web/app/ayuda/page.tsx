@@ -7,7 +7,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { pagePath } from "../../lib/support/contracts";
 import "./ayuda.css";
 
-export const metadata: Metadata = { title: "Centro de ayuda · PIKAS", robots: { index: false } };
+export const metadata: Metadata = { title: "Centro de ayuda", robots: { index: false } };
 
 // «Ayuda». Any signed-in PIKAS person opens it from their menu. Which guides appear is decided here, on the server,
 // from the person's own memberships (PIKAS staff: every guide). The page grants nothing and reads no business data.
