@@ -31,7 +31,12 @@ export async function POST(request: NextRequest) {
   const started = await supabase.rpc("pikas_session_start");
   if (started.error) {
     await supabase.auth.signOut({ scope: "local" });
-    return fail(request, "session");
+    return fail(
+      request,
+      started.error.message === "temporary_access_expired"
+        ? "temporary_access_expired"
+        : "session",
+    );
   }
 
   const identity = await resolvePikasIdentity(supabase);

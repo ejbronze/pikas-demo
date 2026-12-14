@@ -1,13 +1,13 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const { updateUser, rpc, resolvePikasIdentity, pilotHome } = vi.hoisted(() => ({ updateUser: vi.fn(), rpc: vi.fn(), resolvePikasIdentity: vi.fn(), pilotHome: vi.fn() }));
+const { updateUser, rpc, resolvePikasIdentity, pilotHome, backofficeHome } = vi.hoisted(() => ({ updateUser: vi.fn(), rpc: vi.fn(), resolvePikasIdentity: vi.fn(), pilotHome: vi.fn(), backofficeHome: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createSupabaseServerClient: vi.fn(async () => ({ auth: { updateUser }, rpc })) }));
-vi.mock('@/lib/auth/pikas-context', () => ({ resolvePikasIdentity, pilotHome }));
+vi.mock('@/lib/auth/pikas-context', () => ({ resolvePikasIdentity, pilotHome, backofficeHome }));
 import { POST } from './route';
 const submit = (password: string) => { const f = new FormData(); f.set('password', password); return POST(new NextRequest('https://pikas.test/api/auth/update-password', { method: 'POST', body: f })); };
 
 describe('Phase 6A forced password change', () => {
-  beforeEach(() => { vi.clearAllMocks(); updateUser.mockResolvedValue({ error: null }); rpc.mockResolvedValue({ data: { must_change_password: false }, error: null }); resolvePikasIdentity.mockResolvedValue({ status: 'ready' }); pilotHome.mockReturnValue('/pos'); });
+  beforeEach(() => { vi.clearAllMocks(); updateUser.mockResolvedValue({ error: null }); rpc.mockResolvedValue({ data: { must_change_password: false }, error: null }); resolvePikasIdentity.mockResolvedValue({ status: 'ready' }); pilotHome.mockReturnValue('/pos'); backofficeHome.mockReturnValue(null); });
   it('sets the password on the signed-in user, completes the change and returns the home', async () => {
     const r = await submit('una-clave-nueva');
     expect(updateUser).toHaveBeenCalledWith({ password: 'una-clave-nueva' });
@@ -37,5 +37,9 @@ describe('Phase 6A forced password change', () => {
     const r = await submit('una-clave-nueva'); expect(updateUser).toHaveBeenCalledWith({ password: 'una-clave-nueva' });
     expect(await r.json()).toEqual({ ok: true, next: null, access: { kind: 'suspended', names: ['Cafetería Santiago'] } });
     expect(rpc.mock.calls.map(c => c[0])).toEqual(['pikas_session_start', 'identity_complete_password_change', 'identity_access_summary']);
+  });
+  it('a PIKAS platform operator without tenant memberships is sent to the backoffice after a reset', async () => {
+    pilotHome.mockReturnValue(null); backofficeHome.mockReturnValue('/platform');
+    expect(await (await submit('una-clave-nueva')).json()).toEqual({ ok: true, next: '/platform' });
   });
 });

@@ -120,4 +120,21 @@ describe("private backoffice login route", () => {
     );
     expect(signOut).toHaveBeenCalledOnce();
   });
+
+  it("names an expired temporary password instead of reporting missing platform authority", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "temporary_access_expired" } });
+    const response = await postCredentials();
+    expect(response.headers.get("location")).toBe(
+      "https://pikas-pikas.app/backoffice/login?error=temporary_access_expired",
+    );
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+  });
+
+  it("reports any other session start failure as a session error", async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: "boom" } });
+    const response = await postCredentials();
+    expect(response.headers.get("location")).toBe(
+      "https://pikas-pikas.app/backoffice/login?error=session",
+    );
+  });
 });

@@ -9,6 +9,9 @@ const messages: Record<string, string> = {
   credentials: "No se pudo validar el correo y la contraseña.",
   identity: "La cuenta Auth no está vinculada a una Persona activa.",
   platform: "La cuenta no tiene autorización activa de plataforma.",
+  session: "No pudimos iniciar tu sesión. Vuelve a intentarlo o recupera tu contraseña.",
+  temporary_access_expired:
+    "Tu contraseña temporal venció (dura 15 minutos). Pide a otro operador PIKAS una nueva desde Clientes → Personas.",
 };
 
 export default async function BackofficeLogin({
@@ -65,6 +68,11 @@ export default async function BackofficeLogin({
           </label>
           <button className="btn w-full">Entrar al backoffice</button>
         </form>
+        <p className="mt-5 text-center text-sm">
+          <Link className="font-bold text-blue-700" href="/forgot-password">
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </p>
       </section>
     </main>
   );

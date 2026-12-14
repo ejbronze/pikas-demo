@@ -1,7 +1,7 @@
 import {NextRequest,NextResponse} from "next/server";
 import {z} from "zod";
 import {createSupabaseServerClient} from "@/lib/supabase/server";
-import {pilotHome,resolvePikasIdentity} from "@/lib/auth/pikas-context";
+import {backofficeHome,pilotHome,resolvePikasIdentity} from "@/lib/auth/pikas-context";
 import {accessState,type AccessSummary} from "../../../../lib/auth/post-change-access";
 
 const schema=z.object({password:z.string().min(10).max(128)});
@@ -22,7 +22,8 @@ export async function POST(req:NextRequest){
   if(completed?.error?.message==="temporary_access_expired")return NextResponse.json({error:"temporary_access_expired"},{status:409});
   if(!completed||completed.error)return NextResponse.json({ok:true,next:null});
   let next:string|null=null;
-  try{next=pilotHome(await resolvePikasIdentity(supabase));}catch{next=null;}
+  // PIKAS platform operators have no tenant membership, so after a reset they go to the backoffice.
+  try{const identity=await resolvePikasIdentity(supabase);next=pilotHome(identity)??backofficeHome(identity);}catch{next=null;}
   if(next)return NextResponse.json({ok:true,next});
   // Lifecycle & Access Management: nothing opens → say why, truthfully, from the person's own access summary
   // (names and states only). Password/security state is already saved and is not touched here.
