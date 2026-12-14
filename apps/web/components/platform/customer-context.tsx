@@ -26,7 +26,7 @@ export function CustomerContextBar({ accountId, name, code, status, kind, launch
         </p>
       </div>
       {next && status === "active" && launchState !== "operating" && <div className="ws-context-next">
-        <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Siguiente paso · {next.owner === "PIKAS" ? "PIKAS" : "la cafetería"}</p>
+        <p className="text-xs font-bold uppercase tracking-wider text-slate-500">Siguiente paso · {next.owner === "PIKAS" ? "PIKAS" : next.owner === "colegio" ? "el colegio" : "la cafetería"}</p>
         <p className="text-sm font-bold">{next.label}</p>
         {next.action && <Link className="net-action" href={next.action.href}>{next.action.label}</Link>}
       </div>}

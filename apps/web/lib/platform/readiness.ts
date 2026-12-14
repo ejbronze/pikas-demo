@@ -19,13 +19,26 @@ export const customerReadinessSchema = z.object({
   sales: z.object({ first_at: when, last_at: when }),
 });
 export const readinessSchema = z.object({ customers: z.array(customerReadinessSchema), sandbox: z.array(z.object({ account_id: id, name: z.string(), status: z.string() })), truncated: z.boolean() });
-export type CustomerReadiness = z.infer<typeof customerReadinessSchema>;
+// Per-cafetería facts from platform_network_report (same capability), attached after both reads. When present,
+// Cajas and Productos must hold for EVERY operating cafetería, and a School-owned Estudiantes step is added:
+// "Listo para operar" then means every cafetería can sell and find students, not just the first one.
+export type CafeteriaFacts = { cafeteria_id: string; name: string; operating: boolean; registers_active: number; registers_staffed: number; products_available: number;
+  operationally_ready: boolean; student_service: string; enabled_students: number };
+export type CustomerReadiness = z.infer<typeof customerReadinessSchema> & { cafeterias?: CafeteriaFacts[] };
+// Args for the per-cafetería facts read (platform_network_report): today's period, real customers only.
+export const CAFETERIA_FACTS_ARGS = { p_period: "today", p_from: null, p_to: null, p_include_demo: false } as const;
+export function withCafeterias<T extends { customers: CustomerReadiness[] }>(readiness: T, network: { customers?: { account_id: string; cafeterias: CafeteriaFacts[] }[] } | null | undefined): T {
+  if (!network?.customers) return readiness;
+  const by = new Map(network.customers.map(c => [c.account_id, c.cafeterias.filter(x => x.operating)] as const));
+  return { ...readiness, customers: readiness.customers.map(c => by.has(c.account_id) ? { ...c, cafeterias: by.get(c.account_id) } : c) };
+}
 export type Readiness = z.infer<typeof readinessSchema>;
 
-export type StepKey = "perfil" | "estructura" | "administrador" | "personal" | "cajas" | "productos" | "venta";
+export type StepKey = "perfil" | "estructura" | "administrador" | "personal" | "cajas" | "productos" | "estudiantes" | "venta";
 export type StepState = "complete" | "pending" | "attention";
 // UX 13: who completes a pending step (PIKAS during provisioning; the cafetería once handed over).
-export type StepOwner = "PIKAS" | "cafetería";
+export type StepOwner = "PIKAS" | "cafetería" | "colegio";
+export const ownerText: Record<StepOwner, string> = { PIKAS: "PIKAS", "cafetería": "cafetería", colegio: "colegio" };
 export type Step = { key: StepKey; label: string; state: StepState; detail: string; action: { href: string; label: string } | null; owner: StepOwner };
 export type LaunchStatus = "configuring" | "ready" | "operating" | "inactive";
 export const launchLabel: Record<LaunchStatus, string> = { configuring: "En configuración", ready: "Listo para operar", operating: "Operando", inactive: "Fuera de operación" };
@@ -61,6 +74,21 @@ export function readinessSteps(c: CustomerReadiness): Step[] {
   const cajas: Pick<Step, "state" | "detail"> = c.registers.staffed > 0 ? { state: "complete", detail: n(c.registers.staffed, "caja lista para vender", "cajas listas para vender") }
     : c.registers.active > 0 ? { state: "pending", detail: "Hay cajas, pero ninguna tiene personal de caja asignado." }
     : { state: "pending", detail: "Crea la primera caja." };
+  // Per cafetería, when known: every operating cafetería needs a staffed caja and an available product.
+  const cafs = c.cafeterias?.length ? c.cafeterias : null;
+  const each = (ok: (x: CafeteriaFacts) => boolean, what: string, section: string): Pick<Step, "state" | "detail" | "action"> | null => {
+    if (!cafs) return null;
+    const missing = cafs.filter(x => !ok(x));
+    if (!missing.length) return null;
+    return { state: "pending", detail: `${cafs.length - missing.length} de ${cafs.length} cafeterías ${what}. Falta: ${missing.map(x => x.name).join(", ")}.`,
+      action: { href: cafeteriaHref(c.account_id, missing[0].cafeteria_id, section), label: `Ir a ${missing[0].name}` } };
+  };
+  const cajasEach = each(x => x.registers_staffed > 0, "con caja lista", "cajas"), productosEach = each(x => x.products_available > 0, "con productos", "productos");
+  const sinEstudiantes = cafs ? cafs.filter(x => x.student_service !== "ready") : [];
+  const estudiantes: Step[] = cafs ? [{ key: "estudiantes", owner: "colegio", label: "Estudiantes",
+    ...(sinEstudiantes.length ? { state: "pending" as const, detail: `${cafs.length - sinEstudiantes.length} de ${cafs.length} cafeterías con estudiantes habilitados. El colegio debe compartir y habilitar: ${sinEstudiantes.map(x => x.name).join(", ")}.` }
+      : { state: "complete" as const, detail: n(cafs.reduce((k, x) => k + x.enabled_students, 0), "estudiante habilitado", "estudiantes habilitados") }),
+    action: { href: at("servicio-estudiantes"), label: "Ver por cafetería" } }] : [];
   return [
     { key: "perfil", owner: "PIKAS", label: "Perfil", ...(c.profile.active_schools > 0 ? { state: "complete", detail: optional ? "Colegio registrado. RNC, dirección o provincia sin registrar (opcional)." : "Colegio registrado." } : { state: "pending", detail: "Sin colegio activo." }),
       action: { href: at("colegio-profile"), label: "Ver perfil" } },
@@ -68,9 +96,10 @@ export function readinessSteps(c: CustomerReadiness): Step[] {
       action: { href: at("estructura"), label: "Ver estructura" } },
     { key: "administrador", owner: "PIKAS", label: "Administrador", ...admin, action: { href: at("administrador-inicial"), label: "Ver administrador" } },
     { key: "personal", owner: "cafetería", label: "Personal POS", ...staff, action: { href: at("customer-access"), label: "Ver usuarios y accesos" } },
-    { key: "cajas", owner: "cafetería", label: "Cajas", ...cajas, action: caf ? { href: cafeteriaHref(c.account_id, caf, "cajas"), label: "Ver cajas" } : { href: at("estructura"), label: "Ver estructura" } },
+    { key: "cajas", owner: "cafetería", label: "Cajas", ...cajas, action: caf ? { href: cafeteriaHref(c.account_id, caf, "cajas"), label: "Ver cajas" } : { href: at("estructura"), label: "Ver estructura" }, ...(cajas.state === "complete" && cajasEach ? cajasEach : {}) },
     { key: "productos", owner: "cafetería", label: "Productos", ...(c.products.available > 0 ? { state: "complete", detail: n(c.products.available, "producto disponible", "productos disponibles") } : { state: "pending", detail: "Agrega productos disponibles para la venta." }),
-      action: caf ? { href: cafeteriaHref(c.account_id, caf, "productos"), label: "Ver productos" } : { href: at("estructura"), label: "Ver estructura" } },
+      action: caf ? { href: cafeteriaHref(c.account_id, caf, "productos"), label: "Ver productos" } : { href: at("estructura"), label: "Ver estructura" }, ...(c.products.available > 0 && productosEach ? productosEach : {}) },
+    ...estudiantes,
     { key: "venta", owner: "cafetería", label: "Primera venta", ...(c.sales.first_at ? { state: "complete", detail: `Primera venta el ${shortDate(c.sales.first_at)}.` } : { state: "pending", detail: "Se completa sola con la primera venta real en el POS." }), action: null },
   ];
 }
@@ -78,7 +107,7 @@ export function readinessSteps(c: CustomerReadiness): Step[] {
 export function launchStatus(c: CustomerReadiness, steps = readinessSteps(c)): LaunchStatus {
   if (c.status !== "active") return "inactive";
   if (c.sales.first_at) return "operating";
-  return steps.slice(0, 6).every(s => s.state === "complete") ? "ready" : "configuring";
+  return steps.filter(s => s.key !== "venta").every(s => s.state === "complete") ? "ready" : "configuring";
 }
 export const completeCount = (steps: Step[]) => steps.filter(s => s.state === "complete").length;
 export const nextStep = (steps: Step[]) => steps.find(s => s.state !== "complete") ?? null;
@@ -88,7 +117,7 @@ export const nextStep = (steps: Step[]) => steps.find(s => s.state !== "complete
 export type AttentionItem = { customer: CustomerReadiness; severity: "attention" | "pending"; step: Step; others: Step[] };
 export function attentionItems(customers: CustomerReadiness[]): AttentionItem[] {
   return customers.filter(c => c.status === "active").flatMap(c => {
-    const open = readinessSteps(c).slice(0, 6).filter(s => s.state !== "complete");
+    const open = readinessSteps(c).filter(s => s.key !== "venta" && s.state !== "complete");
     if (!open.length) return [];
     const lead = open.find(s => s.state === "attention") ?? open[0];
     return [{ customer: c, severity: lead.state === "attention" ? "attention" as const : "pending" as const, step: lead, others: open.filter(s => s !== lead) }];

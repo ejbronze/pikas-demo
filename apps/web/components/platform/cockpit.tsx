@@ -1,6 +1,6 @@
 import { PikasMascot } from "@pikas/ui/mascot";
 import Link from "next/link";
-import { attentionItems, completeCount, customerHref, launchLabel, launchStatus, networkSummary, nextStep, readinessSteps, shortDate,
+import { attentionItems, completeCount, ownerText, customerHref, launchLabel, launchStatus, networkSummary, nextStep, readinessSteps, shortDate,
   type CustomerReadiness, type LaunchStatus, type Readiness, type Step } from "../../lib/platform/readiness";
 import { statusLabel } from "../../lib/platform/customer-contracts";
 import { TraceLink } from "../report-frame";
@@ -51,7 +51,7 @@ export function PlatformCockpit({ data, activity, recent = null, canAdd, demoHre
         {attention.length === 0 ? <p className="net-calm"><span aria-hidden>✓</span> Ningún cliente activo tiene pasos de puesta en marcha pendientes.</p>
           : <ul className="net-list">{attention.map(item => <li key={item.customer.account_id} data-severity={item.severity}>
             <div className="min-w-0 flex-1"><p className="font-bold break-words">{item.customer.name}</p>
-              <p className="net-issue-tag">{item.severity === "attention" ? "Requiere atención" : "Siguiente paso"} · {item.step.label} · {item.step.owner === "PIKAS" ? "PIKAS" : "cafetería"}</p>
+              <p className="net-issue-tag">{item.severity === "attention" ? "Requiere atención" : "Siguiente paso"} · {item.step.label} · {ownerText[item.step.owner]}</p>
               <p className="net-issue">{item.step.detail}</p></div>
             <div className="net-item-end">{item.others.length > 0 && <span className="net-more">+{item.others.length} {item.others.length === 1 ? "pendiente" : "pendientes"}</span>}
               <Link className="net-action" href={customerHref(item.customer.account_id, "puesta-en-marcha")}>Abrir puesta en marcha<span className="sr-only"> de {item.customer.name}</span></Link></div></li>)}</ul>}
@@ -98,7 +98,7 @@ export function LaunchChecklist({ customer }: { customer: CustomerReadiness }) {
   const done = status === "operating" && steps.every(s => s.state === "complete");
   const list = <ol className="net-steps">{steps.map((s, i) => <li key={s.key} data-state={s.state} data-next={next?.key === s.key && status !== "inactive"}>
     <span className="net-step-mark" aria-hidden>{mark[s.state] || i + 1}</span>
-    <div className="min-w-0 flex-1"><p className="font-bold">{s.label} <span className="net-step-state">{stateText[s.state]}{s.state !== "complete" ? ` · ${s.owner === "PIKAS" ? "PIKAS" : "requiere acción de la cafetería"}` : ""}</span></p><p className="text-sm text-slate-700">{s.detail}</p></div>
+    <div className="min-w-0 flex-1"><p className="font-bold">{s.label} <span className="net-step-state">{stateText[s.state]}{s.state !== "complete" ? ` · ${s.owner === "PIKAS" ? "PIKAS" : `requiere acción ${s.owner === "colegio" ? "del colegio" : "de la cafetería"}`}` : ""}</span></p><p className="text-sm text-slate-700">{s.detail}</p></div>
     {s.state !== "complete" && s.action && <Link className="net-action" href={s.action.href}>{s.action.label}<span className="sr-only"> · {s.label}</span></Link>}
   </li>)}</ol>;
   return <section id="puesta-en-marcha" aria-labelledby="launch-title" className={`net-launch scroll-mt-24 ${done ? "net-launch-done" : ""}`}>

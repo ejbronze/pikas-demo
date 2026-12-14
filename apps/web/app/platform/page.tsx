@@ -6,7 +6,8 @@ import { DEMO_HOME } from "../../lib/platform/demo-mode";
 import { ReadFailure } from "./console-views";
 import { AppPageHeader } from "../../components/app-page-header";
 import { PlatformCockpit, type ActivityItem } from "../../components/platform/cockpit";
-import { READINESS_CAPABILITY, readinessSchema } from "../../lib/platform/readiness";
+import { READINESS_CAPABILITY, readinessSchema, withCafeterias, CAFETERIA_FACTS_ARGS } from "../../lib/platform/readiness";
+import { networkReportSchema } from "../../lib/platform/reports";
 import { activityLabel, recentCustomers } from "../../lib/platform/workspace";
 
 const auditSchema = z.array(z.object({ id: z.uuid(), occurred_at: z.string(), action: z.string(), target_account_id: z.uuid().nullish() }));
@@ -34,7 +35,8 @@ export default async function PlatformHomePage() {
         customer: e.target_account_id ? names.get(e.target_account_id) ?? null : null, when: when(e.occurred_at) })) : null;
       // "Recent customers" = customers with recent Platform activity (audit), not a page-view history.
       const recent = activity?.kind === "ready" ? recentCustomers(activity.value).filter(r => names.has(r.account_id)).map(r => ({ account_id: r.account_id, name: names.get(r.account_id)!, label: activityLabel(r.last.action), when: when(r.last.occurred_at) })) : null;
-      return <PlatformCockpit data={readiness.value} activity={items} recent={recent} canAdd={destinations[1].allowed(session.capabilities)}
+      const network = await readPlatform(session, READINESS_CAPABILITY, "platform_network_report", CAFETERIA_FACTS_ARGS, networkReportSchema);
+      return <PlatformCockpit data={withCafeterias(readiness.value, network.kind === "ready" ? network.value : null)} activity={items} recent={recent} canAdd={destinations[1].allowed(session.capabilities)}
         demoHref={session.capabilities.includes("platform:sandbox:pov:enter") ? "/platform/demostracion" : null} />;
     }
   }

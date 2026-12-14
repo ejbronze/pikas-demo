@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { attentionItems, launchLabel, launchStatus, readinessSteps, type CustomerReadiness, type LaunchStatus, type Readiness, type Step, type StepKey } from "./readiness";
+import { attentionItems, withCafeterias, launchLabel, launchStatus, readinessSteps, type CustomerReadiness, type LaunchStatus, type Readiness, type Step, type StepKey } from "./readiness";
 import { statusLabel } from "./customer-contracts";
 import { one, type SearchParams } from "../reports/filters";
 import { csvAmount, csvDocument } from "../reports/csv";
@@ -14,7 +14,7 @@ import { reportPeriods } from "../cafeteria/reports";
 // closed), operational readiness, student service and financial activation are separate dimensions, never one score.
 
 // ── Filters ───────────────────────────────────────────────────────────────────────────────────────
-const stepKeys = ["perfil", "estructura", "administrador", "personal", "cajas", "productos", "venta"] as const satisfies readonly StepKey[];
+const stepKeys = ["perfil", "estructura", "administrador", "personal", "cajas", "productos", "estudiantes", "venta"] as const satisfies readonly StepKey[];
 const flag = z.enum(["", "1"]);
 const customerFilters = z.object({
   q: z.string().trim().max(80),
@@ -29,7 +29,7 @@ export const parseCustomerFilters = (p: SearchParams) => customerFilters.safePar
   attention: one(p.attention) ?? "", demo: one(p.demo) ?? "" });
 export const networkFilters = z.object({ period: z.enum(reportPeriods), from: z.string().nullable(), to: z.string().nullable(), demo: flag });
 export const lifecycleLabel = (s: string) => statusLabel[s] ?? s;
-export const stepLabel: Record<StepKey, string> = { perfil: "Perfil", estructura: "Estructura", administrador: "Administrador", personal: "Personal POS", cajas: "Cajas", productos: "Productos", venta: "Primera venta" };
+export const stepLabel: Record<StepKey, string> = { perfil: "Perfil", estructura: "Estructura", administrador: "Administrador", personal: "Personal POS", cajas: "Cajas", productos: "Productos", estudiantes: "Estudiantes", venta: "Primera venta" };
 
 // ── Reads ─────────────────────────────────────────────────────────────────────────────────────────
 const count = z.number().int().min(0), day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -70,7 +70,8 @@ export type CustomerRow = { id: string; name: string; code: string; status: stri
   complete: number; next: Step | null; attention: boolean; footprint: Footprint | null; firstSale: string | null; lastSale: string | null };
 // Real customers come from the readiness read (puesta en marcha); a Demo row (only with demo=1) comes from the network read and
 // has no puesta en marcha: it is a demonstration, never counted as configuring, ready or operating.
-export function customerRows(r: Readiness, network: NetworkReport | null): CustomerRow[] {
+export function customerRows(raw: Readiness, network: NetworkReport | null): CustomerRow[] {
+  const r = withCafeterias(raw, network);
   const flagged = new Set(attentionItems(r.customers).map(a => a.customer.account_id)), byId = new Map(network?.customers.map(c => [c.account_id, c]) ?? []);
   const real = r.customers.map(c => { const steps = readinessSteps(c), launch = launchStatus(c, steps), n = byId.get(c.account_id);
     return { id: c.account_id, name: c.name, code: c.code, status: c.status, demo: false, customer: c, steps, launch, complete: steps.filter(s => s.state === "complete").length,

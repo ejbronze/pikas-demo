@@ -7,7 +7,8 @@ import { AppPageHeader } from "../../../components/app-page-header";
 import { DataList } from "../../../components/data-list";
 import { EmptyState, ErrorState } from "../../../components/state-panels";
 import { LaunchPill } from "../../../components/platform/cockpit";
-import { READINESS_CAPABILITY, launchStatus, nextStep, readinessSchema, readinessSteps, type CustomerReadiness } from "../../../lib/platform/readiness";
+import { READINESS_CAPABILITY, launchStatus, nextStep, ownerText, readinessSchema, readinessSteps, withCafeterias, CAFETERIA_FACTS_ARGS, type CustomerReadiness } from "../../../lib/platform/readiness";
+import { networkReportSchema } from "../../../lib/platform/reports";
 import { structureSummary, workspaceHref } from "../../../lib/platform/workspace";
 // Owner decision (Brand & Public): Estado defaults to Activos. Only an explicit "all" lists every state; an absent
 // or empty status (fresh navigation, Limpiar, older links) means Activos in the select, the URL and the query.
@@ -22,11 +23,13 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
     { p_query: q, p_status: status === "all" ? null : status, p_kind: kind || null, p_after: after ?? null, p_limit: 25 }, customerListSchema);
   // UX 15: launch status and next step beside each customer, from the readiness facts the operator may already read.
   const readiness = session.capabilities.includes(READINESS_CAPABILITY) ? await readPlatform(session, READINESS_CAPABILITY, "platform_customer_readiness", { p_account_id: null }, readinessSchema) : null;
-  const launches = new Map<string, CustomerReadiness>(readiness?.kind === "ready" ? readiness.value.customers.filter(c => typeof c?.account_id === "string").map(c => [c.account_id, c] as const) : []);
+  const network = readiness?.kind === "ready" ? await readPlatform(session, READINESS_CAPABILITY, "platform_network_report", CAFETERIA_FACTS_ARGS, networkReportSchema) : null;
+  const launch = readiness?.kind === "ready" ? withCafeterias(readiness.value, network?.kind === "ready" ? network.value : null) : null;
+  const launches = new Map<string, CustomerReadiness>(launch ? launch.customers.filter(c => typeof c?.account_id === "string").map(c => [c.account_id, c] as const) : []);
   const launchCell = (c: { id: string; status: string; tenant_kind: string }) => {
     const l = launches.get(c.id); if (!l || c.tenant_kind !== "customer") return <span className="text-sm text-slate-500">—</span>;
     const steps = readinessSteps(l), st = launchStatus(l, steps), next = nextStep(steps);
-    return <span className="flex flex-col gap-1"><LaunchPill status={st} lifecycle={c.status} /><span className="text-xs text-slate-600">{st === "operating" ? "Operando" : st === "ready" ? "Esperando la primera venta" : st === "inactive" ? "Puesta en marcha en pausa" : next ? `Siguiente: ${next.label} · ${next.owner === "PIKAS" ? "PIKAS" : "cafetería"}` : ""}</span></span>;
+    return <span className="flex flex-col gap-1"><LaunchPill status={st} lifecycle={c.status} /><span className="text-xs text-slate-600">{st === "operating" ? "Operando" : st === "ready" ? "Esperando la primera venta" : st === "inactive" ? "Puesta en marcha en pausa" : next ? `Siguiente: ${next.label} · ${ownerText[next.owner]}` : ""}</span></span>;
   };
   return <><AppPageHeader title="Clientes" description="Administra las organizaciones que usan PIKAS."
     action={session.capabilities.includes("platform:tenant:provision") && session.capabilities.includes("platform:customer_admin:provision") ? <Link className="btn" href="/platform/clientes/nuevo">Agregar colegio</Link> : undefined} />

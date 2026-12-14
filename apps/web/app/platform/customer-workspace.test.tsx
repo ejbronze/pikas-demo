@@ -115,6 +115,19 @@ describe("customer workspace", () => {
     mocks.requirePlatform.mockResolvedValue(session(caps.filter(c => c !== "platform:tenant:lifecycle:manage")));
     const readOnly = await page("estado"); expect(readOnly).toContain("Estado del cliente"); expect(readOnly).not.toContain("Cambiar estado del cliente");
   });
+  it("launch status counts every operating cafetería and the School-owned students (network facts)", async () => {
+    const caf = (id: string, name: string, x: Record<string, unknown>) => ({ cafeteria_id: id, name, school: "Colegio", location: "Sede", status: "active", operating: true, registers_active: 1, registers_inactive: 0, registers_staffed: 1, products_available: 5,
+      scheduling_enabled: false, shifts_enabled: 0, operationally_ready: true, student_service: "ready", enabled_students: 4, sales: 0, students_served: 0, last_sale_at: null, ...x });
+    const network = (cafeterias: unknown[]) => ({ period: { period: "today", from: "2026-12-14", to: "2026-12-14", today: "2026-12-14", timezone: "America/Santo_Domingo" }, include_demo: false, truncated: false,
+      customers: [{ account_id: A, name: customer.account.name, code: "X", status: "active", demo: false, created_at: "2026-10-01T00:00:00Z", schools: { active: 1, other: 0 }, locations: { active: 2, inactive: 0 }, cafeterias }] });
+    const ready = fx(1, "configured", { name: customer.account.name, structure: { first_cafeteria_id: CAF } });
+    reads({ platform_customer_readiness: { customers: [ready], sandbox: [], truncated: false }, platform_network_report: network([caf(CAF, "Cafetería Santiago", {}), caf("7e00d000-0000-4000-8000-000000000102", "Cafetería Tamboril", { registers_active: 0, registers_staffed: 0, products_available: 0, operationally_ready: false, student_service: "not_shared", enabled_students: 0 })]) });
+    const html = await page(), header = html.slice(0, html.indexOf('aria-label="Secciones del cliente"'));
+    expect(header).toContain("En configuración"); expect(header).not.toContain("Listo para operar"); expect(header).toContain("de 8 listos");
+    expect(html).toContain("1 de 2 cafeterías con caja lista. Falta: Cafetería Tamboril."); expect(html).toContain("El colegio debe compartir y habilitar: Cafetería Tamboril.");
+    reads({ platform_customer_readiness: { customers: [ready], sandbox: [], truncated: false }, platform_network_report: network([caf(CAF, "Cafetería Santiago", {})]) });
+    expect(await page()).toContain("Listo para operar"); // every cafetería sells and finds students
+  });
   it("suspended customer: the state is visible everywhere and the setup map pauses honestly", async () => {
     reads({ platform_get_customer_overview: { ...customer, account: { ...customer.account, status: "suspended" } }, platform_customer_readiness: { customers: [{ ...launch, status: "suspended" }], sandbox: [], truncated: false } });
     const html = await page();

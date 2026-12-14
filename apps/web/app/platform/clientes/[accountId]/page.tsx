@@ -16,7 +16,8 @@ import { CUSTOMER_ACCESS_PROVISION } from "../../../../lib/platform/customer-pro
 import { CUSTOMER_OPERATIONS_MANAGE, CUSTOMER_OPERATIONS_READ, supportCafeteriaReadSchema } from "../../../../lib/platform/customer-operations";
 import { ADD_LOCATION_CAPABILITY } from "../../../../lib/platform/school-location";
 import { LIFECYCLE_MANAGE, lifecycleHistorySchema } from "../../../../lib/platform/customer-lifecycle";
-import { READINESS_CAPABILITY, readinessSchema } from "../../../../lib/platform/readiness";
+import { READINESS_CAPABILITY, readinessSchema, withCafeterias, CAFETERIA_FACTS_ARGS } from "../../../../lib/platform/readiness";
+import { networkReportSchema } from "../../../../lib/platform/reports";
 import { CustomerOperationsEntry } from "../../../../components/platform/customer-operations-entry";
 import { cafeteriaHref } from "../../../../components/platform/customer-operations";
 import { CustomerContextBar } from "../../../../components/platform/customer-context";
@@ -45,7 +46,9 @@ export default async function CustomerPage({ params, searchParams }: { params: P
   const section: WorkspaceSection = isWorkspaceSection(requested) && available.includes(requested) ? requested : "resumen";
   // Launch readiness feeds the context bar on every section; the other reads belong to one section each.
   const readiness = isCustomer && can(READINESS_CAPABILITY) ? await readPlatform(session, READINESS_CAPABILITY, "platform_customer_readiness", { p_account_id: customer.account.id }, readinessSchema) : null;
-  const launch = readiness?.kind === "ready" ? readiness.value?.customers?.find(c => c.account_id === customer.account.id) ?? null : null;
+  const network = readiness?.kind === "ready" ? await readPlatform(session, READINESS_CAPABILITY, "platform_network_report", CAFETERIA_FACTS_ARGS, networkReportSchema) : null;
+  const merged = readiness?.kind === "ready" && readiness.value?.customers ? withCafeterias(readiness.value, network?.kind === "ready" ? network.value : null) : null;
+  const launch = merged?.customers?.find(c => c.account_id === customer.account.id) ?? null;
   // Lifecycle: a cafetería is available only while it AND its sede are active (scope_active); an inactive sede never rewrites the cafetería's own status.
   const cafeterias = customer.schools.flatMap(s => s.locations.flatMap(l => l.cafeterias.map(c => ({ id: c.id, name: c.name, status: c.status, effective: c.status !== "active" ? c.status : l.status !== "active" ? "location_inactive" : "active", location: `${s.name} · ${l.name}`, school: s.name, place: l.name }))));
   const activeCafeterias = cafeterias.filter(c => c.effective === "active");

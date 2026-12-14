@@ -41,7 +41,7 @@ function todos(accountId: string, steps: Step[] | null, services: CafeteriaServi
     // With per-cafetería counts, cajas and productos are listed per cafetería below (more precise).
     if (perCafeteria && (s.key === "cajas" || s.key === "productos")) continue;
     if (s.key === "venta") continue; // shown as the closing note, not a to-do
-    list.push({ key: s.key, owner: s.owner === "PIKAS" ? "PIKAS" : "cafeteria", title: s.label, detail: s.detail, href: s.action?.href ?? null, cta: s.action?.label ?? null, tone: s.state === "attention" ? "attention" : "pending" });
+    list.push({ key: s.key, owner: s.owner === "PIKAS" ? "PIKAS" : s.owner === "colegio" ? "colegio" : "cafeteria", title: s.label, detail: s.detail, href: s.action?.href ?? null, cta: s.action?.label ?? null, tone: s.state === "attention" ? "attention" : "pending" });
   }
   for (const c of services ?? []) {
     const k = c.counts, help = canManage ? " Puedes ayudar desde Operación." : "";
