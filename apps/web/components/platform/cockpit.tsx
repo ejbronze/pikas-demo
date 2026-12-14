@@ -3,7 +3,7 @@ import Link from "next/link";
 import { attentionItems, completeCount, ownerText, customerHref, launchLabel, launchStatus, networkSummary, nextStep, readinessSteps, shortDate,
   type CustomerReadiness, type LaunchStatus, type Readiness, type Step } from "../../lib/platform/readiness";
 import { statusLabel } from "../../lib/platform/customer-contracts";
-import { CopyButton, NetworkBoard } from "./network-board";
+import { NetworkBoard, PendingStrip } from "./network-board";
 
 // PIKAS UX 2. Presentation only (Inicio previews the 3 most recent activity events): every state comes from lib/platform/readiness over the
 // platform_customer_readiness facts. Status is always written as text, never color alone.
@@ -86,22 +86,10 @@ function PendingByOwner({ customers }: { customers: CustomerReadiness[] }) {
       detail: `${waiting.map(x => `${x.name}: ${studentShort[x.student_service] ?? "requiere acción"}`).join(" · ")}`,
       copy: `Hola. Para que el POS de PIKAS encuentre a los estudiantes en ${waiting.map(x => x.name).join(" y ")}, el colegio debe compartir la cafetería con «Identificación básica» y habilitar a los estudiantes desde su panel de PIKAS (Cafeterías). ¡Gracias!` });
   }
-  const total = groups.PIKAS.length + groups["cafetería"].length + groups.colegio.length;
   const label = { PIKAS: "Lo haces tú (PIKAS)", "cafetería": "Esperando a la cafetería · puedes ayudar", colegio: "Esperando al colegio" } as const;
-  return <section aria-labelledby="net-attention" className={total ? "net-attention" : "net-panel"}>
-    <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 id="net-attention" className="net-h2">{total ? `Requiere atención · ${total}` : "Todo en orden"}</h2>
-      {attention.length > 0 && <Link className="net-action" href={`${reports}?attention=1`}>Ver en Reportes</Link>}</div>
-    {total === 0 ? <p className="net-calm"><span aria-hidden>✓</span> Ningún cliente activo tiene pasos de puesta en marcha pendientes.</p>
-      : (["PIKAS", "cafetería", "colegio"] as const).filter(o => groups[o].length).map(o => <div key={o} className="nb-group" data-owner={o}>
-        <p className="rs-owner">{label[o]}</p>
-        <ul className="net-list">{groups[o].map(i => <li key={i.key} data-severity={i.severity}>
-          <div className="min-w-0 flex-1"><p className="font-bold break-words">{i.customer.name}</p>
-            <p className="net-issue-tag">{i.severity === "attention" ? "Requiere atención" : "Pendiente"} · {i.title}</p>
-            <p className="net-issue">{i.detail}</p></div>
-          <div className="net-item-end">{i.copy && <CopyButton text={i.copy} label="Copiar recordatorio" />}
-            <Link className="net-action" href={customerHref(i.customer.account_id, o === "colegio" ? "servicio-estudiantes" : "puesta-en-marcha")}>Abrir<span className="sr-only"> {i.customer.name}</span></Link></div></li>)}</ul>
-      </div>)}
-  </section>;
+  return <PendingStrip reportsHref={attention.length ? `${reports}?attention=1` : null} groups={(["PIKAS", "cafetería", "colegio"] as const).map(o => ({ owner: o, label: label[o],
+    items: groups[o].map(i => ({ key: i.key, customer: i.customer.name, title: i.title, detail: i.detail, severity: i.severity, copy: i.copy,
+      href: customerHref(i.customer.account_id, o === "colegio" ? "servicio-estudiantes" : "puesta-en-marcha") })) }))} />;
 }
 const order: Record<LaunchStatus, number> = { configuring: 0, ready: 1, operating: 2, inactive: 3 };
 

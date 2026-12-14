@@ -81,3 +81,28 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   return <button type="button" className="net-action" onClick={() => navigator.clipboard?.writeText(text).then(() => setDone(true), () => setDone(false))}>
     {done ? "Copiado" : label}<span className="sr-only" aria-live="polite">{done ? " · mensaje copiado" : ""}</span></button>;
 }
+
+// Inicio's pending work in one line: owner chips with counts; a chip unfolds its items as compact rows.
+export type PendingItem = { key: string; customer: string; title: string; detail: string; severity: "attention" | "pending"; href: string; copy?: string };
+export type PendingGroup = { owner: "PIKAS" | "cafetería" | "colegio"; label: string; items: PendingItem[] };
+export function PendingStrip({ groups, reportsHref }: { groups: PendingGroup[]; reportsHref: string | null }) {
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
+  const [open, setOpen] = useState<PendingGroup["owner"] | null>(null);
+  const chip: Record<PendingGroup["owner"], string> = { PIKAS: "Tú", "cafetería": "Cafetería", colegio: "Colegio" };
+  return <section aria-labelledby="net-attention" className="ps" data-calm={total === 0 || undefined}>
+    <div className="ps-bar">
+      <h2 id="net-attention" className="ps-title">{total ? `Requiere atención · ${total}` : "Todo en orden"}</h2>
+      {total === 0 ? <span className="ps-calm"><span aria-hidden>✓</span> Ningún cliente activo tiene pasos de puesta en marcha pendientes.</span>
+        : groups.map(g => <button key={g.owner} type="button" className="ps-chip" data-owner={g.owner} aria-expanded={open === g.owner} aria-controls={`ps-${g.owner}`} disabled={!g.items.length}
+          onClick={() => setOpen(open === g.owner ? null : g.owner)}><span>{chip[g.owner]}</span><b>{g.items.length}</b><span aria-hidden className="ps-caret">▾</span></button>)}
+      {reportsHref && <Link className="ps-report" href={reportsHref}>Ver en Reportes</Link>}
+    </div>
+    {groups.map(g => <div key={g.owner} id={`ps-${g.owner}`} hidden={open !== g.owner} className="ps-panel" data-owner={g.owner}>
+      <p className="rs-owner">{g.label}</p>
+      <ul className="ps-list">{g.items.map(i => <li key={i.key} data-severity={i.severity}>
+        <span className="ps-text"><b>{i.customer}</b> · <span className="ps-what">{i.severity === "attention" ? "Requiere atención" : "Pendiente"} · {i.title}</span><span className="ps-detail">{i.detail}</span></span>
+        <span className="ps-actions">{i.copy && <CopyButton text={i.copy} label="Copiar recordatorio" />}<Link className="net-action" href={i.href}>Abrir<span className="sr-only"> {i.customer}</span></Link></span>
+      </li>)}</ul>
+    </div>)}
+  </section>;
+}
