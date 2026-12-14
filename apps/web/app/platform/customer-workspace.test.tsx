@@ -52,17 +52,19 @@ describe("customer workspace", () => {
   });
   it("Resumen: setup map with Platform steps, the owner of the next action, and the School-owned student service per cafetería (aggregate only)", async () => {
     const html = await page();
-    expect(html).toContain('id="puesta-en-marcha"'); expect(html).toContain("lo completa PIKAS"); expect(html).toContain("La Plataforma puede completarlo desde este cliente.");
+    expect(html).toContain('id="puesta-en-marcha"'); expect(html).toContain("Qué falta para que opere"); expect(html).toContain("Lo haces tú (PIKAS)"); expect(html).toContain("Lo hace el colegio");
+    expect(html.indexOf("Lo haces tú (PIKAS)")).toBeLessThan(html.indexOf("Lo hace la cafetería")); expect(html).toContain("Cafetería Santiago: caja sin personal"); expect(html).toContain("Cafetería Santiago: sin productos");
+    expect(html).toContain('class="rs-tile"'); expect(html).toContain(`href="/platform/clientes/${A}/gestion/cafeterias/${CAF}?seccion=personal"`); // numbers open where they live
     expect(html).toContain("1 colegio · 1 sede · 1 cafetería");
-    expect(html).toContain('id="servicio-estudiantes"'); expect(html).toContain("lo administra el colegio"); expect(html).toContain("todavía no ha compartido estudiantes con Cafetería Santiago");
-    expect(html).toContain("Propietario del siguiente paso: el colegio"); expect(html).not.toMatch(/Habilitar estudiantes|Compartir con/); // Platform never offers School actions
+    expect(html).toContain('id="servicio-estudiantes"'); expect(html).toContain("Estudiantes · colegio"); expect(html).toContain("todavía no ha compartido estudiantes con Cafetería Santiago");
+    expect(html).toContain("PIKAS no ve la lista de estudiantes ni puede habilitarlos"); expect(html).not.toMatch(/Habilitar estudiantes|Compartir con/); // Platform never offers School actions
     expect(rpcs()).toContain("platform_support_cafeteria_read"); expect(rpcs()).not.toContain("platform_customer_access_read"); expect(rpcs()).not.toContain("platform_read_audit");
     reads({ platform_support_cafeteria_read: support({ sharing: "active", identification_shared: true, school_has_students: true, enabled_students: 3, state: "ready" }) });
     expect(await page()).toContain("3 estudiantes habilitados");
     reads({ platform_support_cafeteria_read: support(null) });
     expect(await page()).toContain("todavía no informa el estado del servicio a estudiantes"); // older read without the 13B status: nothing invented
     mocks.requirePlatform.mockResolvedValue(session(caps.filter(c => !c.startsWith("platform:customer:operations")))); mocks.readPlatform.mockClear();
-    const noOps = await page(); expect(noOps).not.toContain('id="servicio-estudiantes"'); expect(rpcs()).not.toContain("platform_support_cafeteria_read");
+    const noOps = await page(); expect(noOps).not.toContain('id="servicio-estudiantes"'); expect(noOps).not.toContain("Todo listo"); // nothing claimed without the readiness read expect(rpcs()).not.toContain("platform_support_cafeteria_read");
   });
   it("readiness deep links resolve to the right section anchor or to the existing cafetería pages", async () => {
     for (const step of readinessSteps(launch)) {
@@ -98,7 +100,7 @@ describe("customer workspace", () => {
     expect(html).toContain('id="operacion"'); expect(html).toContain(`href="/platform/clientes/${A}/gestion/cafeterias/${CAF}"`); expect(html).toContain("no como usuario del cliente");
     expect(html).not.toContain(`href="/platform/clientes/${A}/gestion"`); expect(html).not.toContain("Administrar operación");
     mocks.requirePlatform.mockResolvedValue(session(caps.filter(c => !c.startsWith("platform:customer:operations"))));
-    const without = await page("operacion"); expect(without).not.toContain('id="operacion"'); expect(without).toContain("Dónde está este cliente"); // falls back to Resumen (readiness itself needs operations:read)
+    const without = await page("operacion"); expect(without).not.toContain('id="operacion"'); expect(without).toContain("De un vistazo"); // falls back to Resumen (readiness itself needs operations:read)
   });
   it("Actividad: only this customer's Platform events, in operator words; honest when the audit read fails", async () => {
     const html = await page("actividad");
