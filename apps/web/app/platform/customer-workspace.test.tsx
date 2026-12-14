@@ -9,6 +9,7 @@ import CustomerPage from "./clientes/[accountId]/page";
 import { readinessFixture as fx, request } from "../../lib/platform/readiness-fixtures";
 import { readinessSteps } from "../../lib/platform/readiness";
 import { workspaceHref } from "../../lib/platform/workspace";
+import { buildPanels, cafeteriaCounts, cafeteriaDetail } from "../../components/platform/customer-resumen";
 
 // Platform Operations & Support Console (UX 15+16): the customer workspace as sections of one route,
 // the customer context persistent above them. Fictional data only.
@@ -54,7 +55,8 @@ describe("customer workspace", () => {
     const html = await page();
     expect(html).toContain('id="puesta-en-marcha"'); expect(html).toContain("Qué falta para que opere"); expect(html).toContain("Lo haces tú (PIKAS)"); expect(html).toContain("Lo hace el colegio");
     expect(html.indexOf("Lo haces tú (PIKAS)")).toBeLessThan(html.indexOf("Lo hace la cafetería")); expect(html).toContain("Cafetería Santiago: caja sin personal"); expect(html).toContain("Cafetería Santiago: sin productos");
-    expect(html).toContain('class="rs-tile"'); expect(html).toContain(`href="/platform/clientes/${A}/gestion/cafeterias/${CAF}?seccion=personal"`); // numbers open where they live
+    expect(html).toContain('class="rs-tile"'); expect(html).toMatch(/<button type="button" class="rs-fact"[^>]*aria-haspopup="dialog"/); // numbers open their panel
+    expect(html).toContain('class="rs-track"');
     expect(html).toContain("1 colegio · 1 sede · 1 cafetería");
     expect(html).toContain('id="servicio-estudiantes"'); expect(html).toContain("Estudiantes · colegio"); expect(html).toContain("todavía no ha compartido estudiantes con Cafetería Santiago");
     expect(html).toContain("PIKAS no ve la lista de estudiantes ni puede habilitarlos"); expect(html).not.toMatch(/Habilitar estudiantes|Compartir con/); // Platform never offers School actions
@@ -65,6 +67,18 @@ describe("customer workspace", () => {
     expect(await page()).toContain("todavía no informa el estado del servicio a estudiantes"); // older read without the 13B status: nothing invented
     mocks.requirePlatform.mockResolvedValue(session(caps.filter(c => !c.startsWith("platform:customer:operations")))); mocks.readPlatform.mockClear();
     const noOps = await page(); expect(noOps).not.toContain('id="servicio-estudiantes"'); expect(noOps).not.toContain("Todo listo"); // nothing claimed without the readiness read expect(rpcs()).not.toContain("platform_support_cafeteria_read");
+  });
+  it("Resumen panels: each number lists what is behind it, how it is counted, and where to act", () => {
+    const read = support({ sharing: "active", identification_shared: true, school_has_students: true, enabled_students: 0, state: "no_students_enabled" });
+    const d = { ...read, staff: [{ id: SEDE, name: "Cajera Ficticia", role: "pos_cashier", status: "active", open: false }], assignments: [{ id: SCHOOL, membership_id: SEDE, register_id: SEDE, status: "active", version: 1 }],
+      products: [{ id: CAF, name: "Jugo", description: "", unit: "Unidad", category_id: null, price_minor: 5000, active: true, available: true, ingredients: [], allergens: [], version: 1 }] } as never;
+    const svc = { id: CAF, name: "Cafetería Santiago", location: "Sede Santiago", school: "Colegio", status: read.student_service as never, read: "ready" as const, counts: cafeteriaCounts(d), detail: cafeteriaDetail(d) };
+    const p = buildPanels(customer as never, fx(1, "configured"), [svc]);
+    expect(p.cajas?.rows[0]).toMatchObject({ name: "Caja Uno", status: "Lista", meta: "Cafetería Santiago · Cajera Ficticia" });
+    expect(p.personal?.rows[0]).toMatchObject({ name: "Cajera Ficticia", status: "Asignada" }); expect(p.personal?.source).toContain("Asignada");
+    expect(p.estudiantes?.actions[0].copy).toContain("habilitar a los estudiantes"); expect(p.estudiantes?.rows[0].tone).toBe("school");
+    expect(p.venta?.rows[0].status).toBe("Puede vender");
+    expect(buildPanels(customer as never, null, null)).not.toHaveProperty("cajas"); // without the operations read: no invented panels
   });
   it("readiness deep links resolve to the right section anchor or to the existing cafetería pages", async () => {
     for (const step of readinessSteps(launch)) {

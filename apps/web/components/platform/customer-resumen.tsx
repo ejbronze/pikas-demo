@@ -1,12 +1,12 @@
 import Link from "next/link";
-import { LaunchPill, StepMeter } from "./cockpit";
 import { EmptyState, ErrorState } from "../state-panels";
 import { studentServiceCopy, type StudentServiceStatus } from "../../lib/cafeteria/student-service";
-import { launchStatus, readinessSteps, type CustomerReadiness, type Step } from "../../lib/platform/readiness";
+import { launchStatus, readinessSteps, shortDate, type CustomerReadiness, type Step } from "../../lib/platform/readiness";
 import { structureSummary, workspaceHref } from "../../lib/platform/workspace";
 import { cafeteriaHref } from "./customer-operations";
 import type { CustomerOverview } from "../../lib/platform/customer-contracts";
 import type { SupportCafeteriaRead } from "../../lib/platform/customer-operations";
+import { PanelTrigger, ResumenPanels, type Panel, type PanelKey, type PanelRow } from "./resumen-panels";
 
 // Resumen: one screen that answers "what's missing, who does it, and where do I click". Three parts:
 //  1. Qué falta — every open item, grouped by who completes it (PIKAS, the cafetería, the colegio),
@@ -17,7 +17,18 @@ import type { SupportCafeteriaRead } from "../../lib/platform/customer-operation
 // Student service stays School-owned: Platform sees aggregate status only and never offers School actions.
 
 export type CafeteriaCounts = { registers: number; staffedRegisters: number; staff: number; pendingInvites: number; products: number };
-export type CafeteriaService = { id: string; name: string; location: string; school: string; status: StudentServiceStatus | null; read: "ready" | "unavailable"; counts?: CafeteriaCounts | null };
+// What the drill-down panels list per cafetería: cajas with who staffs them, POS staff with their cajas.
+export type CafeteriaDetail = { registers: { id: string; name: string; staff: string[] }[]; staff: { id: string; name: string; role: string; registers: string[] }[]; categories: number };
+export type CafeteriaService = { id: string; name: string; location: string; school: string; status: StudentServiceStatus | null; read: "ready" | "unavailable"; counts?: CafeteriaCounts | null; detail?: CafeteriaDetail | null };
+
+export function cafeteriaDetail(d: SupportCafeteriaRead): CafeteriaDetail {
+  const staff = d.staff.filter(s => s.status === "active"), registers = d.registers.filter(r => r.status === "active");
+  const live = d.assignments.filter(a => a.status === "active");
+  const name = new Map(staff.map(s => [s.id, s.name] as const)), reg = new Map(registers.map(r => [r.id, r.name] as const));
+  return { categories: d.categories.filter(c => c.status === "active").length,
+    registers: registers.map(r => ({ id: r.id, name: r.name, staff: live.filter(a => a.register_id === r.id && name.has(a.membership_id)).map(a => name.get(a.membership_id)!) })),
+    staff: staff.map(s => ({ id: s.id, name: s.name, role: s.role === "pos_supervisor" ? "Supervisor" : "Caja", registers: live.filter(a => a.membership_id === s.id && reg.has(a.register_id)).map(a => reg.get(a.register_id)!) })) };
+}
 
 // Per-cafetería counts from the support read (counts only; no student or staff identities leave here).
 export function cafeteriaCounts(d: SupportCafeteriaRead): CafeteriaCounts {
@@ -40,6 +51,7 @@ function todos(accountId: string, steps: Step[] | null, services: CafeteriaServi
     if (s.state === "complete") continue;
     // With per-cafetería counts, cajas and productos are listed per cafetería below (more precise).
     if (perCafeteria && (s.key === "cajas" || s.key === "productos")) continue;
+    if (s.key === "estudiantes" && services?.some(c => c.status)) continue; // listed per cafetería below
     if (s.key === "venta") continue; // shown as the closing note, not a to-do
     list.push({ key: s.key, owner: s.owner === "PIKAS" ? "PIKAS" : s.owner === "colegio" ? "colegio" : "cafeteria", title: s.label, detail: s.detail, href: s.action?.href ?? null, cta: s.action?.label ?? null, tone: s.state === "attention" ? "attention" : "pending" });
   }
@@ -59,6 +71,53 @@ function todos(accountId: string, steps: Step[] | null, services: CafeteriaServi
   return list.sort((a, b) => rank[a.owner] - rank[b.owner] || (a.tone === b.tone ? 0 : a.tone === "attention" ? -1 : 1));
 }
 
+
+const stepPanel: Record<string, PanelKey> = { perfil: "cafeterias", estructura: "cafeterias", administrador: "admin", personal: "personal", cajas: "cajas", productos: "productos", estudiantes: "estudiantes", venta: "venta" };
+
+export function buildPanels(customer: CustomerOverview, launch: CustomerReadiness | null, services: CafeteriaService[] | null): Partial<Record<PanelKey, Panel>> {
+  const id = customer.account.id, out: Partial<Record<PanelKey, Panel>> = {};
+  const cafs = services ?? [], withDetail = cafs.filter(c => c.counts && c.detail);
+  const sellable = (c: CafeteriaService) => !!c.counts && c.counts.staffedRegisters > 0 && c.counts.products > 0;
+  out.admin = { kicker: "Administradores", title: plural(customer.administrators.length, "administrador con acceso", "administradores con acceso"),
+    source: "Personas con rol de administrador de la cuenta o del colegio, con acceso activo a PIKAS.",
+    rows: customer.administrators.map((a, i) => ({ key: `a${i}`, name: a.display_name, meta: "Administrador del cliente", status: a.status === "active" && a.person_status === "active" ? "Activo" : "Inactivo", tone: a.status === "active" ? "ok" : "muted" })),
+    empty: "Todavía no hay un administrador con acceso.", actions: [{ label: "Abrir Personas y accesos", href: workspaceHref(id, undefined, "administrador-inicial") }] };
+  if (!cafs.length) return out;
+  out.cafeterias = { kicker: "Cafeterías", title: plural(cafs.length, "cafetería en operación", "cafeterías en operación"), source: "Cafetería activa, en una sede activa de un colegio activo.",
+    rows: cafs.map(c => ({ key: c.id, name: c.name, meta: `Sede ${c.location}`, status: !c.counts ? "Sin datos" : sellable(c) ? "Puede vender" : "Incompleta", tone: !c.counts ? "muted" : sellable(c) ? "ok" : "warn", href: cafeteriaHref(id, c.id) })),
+    actions: [{ label: "Abrir Estructura", href: workspaceHref(id, "estructura") }] };
+  if (withDetail.length) {
+    const staffRows: PanelRow[] = withDetail.flatMap(c => [...c.detail!.staff.map(s => ({ key: `${c.id}-${s.id}`, name: s.name, meta: `${c.name} · ${s.role}${s.registers.length ? ` · ${s.registers.join(", ")}` : ""}`, status: s.registers.length ? "Asignada" : "Sin caja", tone: (s.registers.length ? "ok" : "warn") as PanelRow["tone"], href: cafeteriaHref(id, c.id, "personal") })),
+      ...(c.counts!.pendingInvites ? [{ key: `${c.id}-inv`, name: plural(c.counts!.pendingInvites, "invitación pendiente", "invitaciones pendientes"), meta: c.name, status: "Esperando", tone: "warn" as const, href: workspaceHref(id, undefined, "customer-access") }] : []),
+      ...(c.detail!.staff.length === 0 && !c.counts!.pendingInvites ? [{ key: `${c.id}-none`, name: c.name, meta: "Nadie con acceso al POS", status: "Falta", tone: "warn" as const, href: cafeteriaHref(id, c.id, "personal") }] : [])]);
+    out.personal = { kicker: "Personal de caja", title: plural(withDetail.reduce((n, c) => n + c.counts!.staff, 0), "persona con acceso al POS", "personas con acceso al POS"),
+      source: "Personas con rol de caja o supervisor activo en cada cafetería. «Asignada» = tiene al menos una caja para vender.", rows: staffRows,
+      actions: [{ label: "Agregar personal POS", href: workspaceHref(id, undefined, "customer-access") }] };
+    const firstNoCaja = withDetail.find(c => c.counts!.staffedRegisters === 0);
+    out.cajas = { kicker: "Cajas", title: `${withDetail.reduce((n, c) => n + c.counts!.staffedRegisters, 0)} de ${plural(withDetail.reduce((n, c) => n + c.counts!.registers, 0), "caja activa lista", "cajas activas listas")}`,
+      source: "Cajas activas por cafetería. «Lista» = tiene al menos una persona de caja asignada.",
+      rows: withDetail.flatMap(c => c.detail!.registers.length ? c.detail!.registers.map(r => ({ key: r.id, name: r.name, meta: `${c.name} · ${r.staff.length ? r.staff.join(", ") : "nadie asignado"}`, status: r.staff.length ? "Lista" : "Sin personal", tone: (r.staff.length ? "ok" : "warn") as PanelRow["tone"], href: cafeteriaHref(id, c.id, "cajas") }))
+        : [{ key: `${c.id}-none`, name: c.name, meta: "No tiene cajas", status: "Crear caja", tone: "warn" as const, href: cafeteriaHref(id, c.id, "cajas") }]),
+      actions: [firstNoCaja ? { label: `Ir a Cajas de ${firstNoCaja.name}`, href: cafeteriaHref(id, firstNoCaja.id, "cajas") } : { label: "Abrir Cajas", href: cafeteriaHref(id, withDetail[0].id, "cajas") }] };
+    const firstNoProd = withDetail.find(c => c.counts!.products === 0);
+    out.productos = { kicker: "Productos", title: plural(withDetail.reduce((n, c) => n + c.counts!.products, 0), "producto disponible", "productos disponibles"),
+      source: "Productos activos y disponibles para vender, contados por cafetería.",
+      rows: withDetail.map(c => ({ key: c.id, name: c.name, meta: c.counts!.products ? `${plural(c.counts!.products, "producto", "productos")} · ${plural(c.detail!.categories, "categoría", "categorías")}` : "Ningún producto disponible", status: c.counts!.products ? "Listo" : "Falta", tone: c.counts!.products ? "ok" : "warn", href: cafeteriaHref(id, c.id, "productos") })),
+      actions: [firstNoProd ? { label: `Agregar productos en ${firstNoProd.name}`, href: cafeteriaHref(id, firstNoProd.id, "productos") } : { label: "Abrir Productos", href: cafeteriaHref(id, withDetail[0].id, "productos") }] };
+  }
+  const pendingSchool = cafs.filter(c => c.status && c.status.state !== "ready");
+  out.estudiantes = { kicker: "Estudiantes · lo hace el colegio", title: plural(cafs.reduce((n, c) => n + (c.status?.enabled_students ?? 0), 0), "estudiante habilitado", "estudiantes habilitados"),
+    source: "Lo informa el colegio: compartir la cafetería con «Identificación básica» y habilitar estudiantes. PIKAS solo ve el conteo, nunca la lista.",
+    rows: cafs.map(c => { const copy = c.status ? studentServiceCopy(c.status, c.school, c.name) : null;
+      return { key: c.id, name: c.name, meta: copy ? copy.detail : "Sin estado informado.", status: copy ? copy.label : "—", tone: !copy ? "muted" : copy.tone === "ready" ? "ok" : "school", href: cafeteriaHref(id, c.id) }; }),
+    actions: pendingSchool.length ? [{ label: "Copiar mensaje para el colegio", copy: `Hola. Para que el POS de PIKAS encuentre a los estudiantes en ${pendingSchool.map(c => c.name).join(" y ")}, el colegio debe compartir la cafetería con «Identificación básica» y habilitar a los estudiantes desde su panel de PIKAS (Cafeterías). ¡Gracias!` }] : [] };
+  out.venta = { kicker: "Primera venta", title: launch?.sales.first_at ? `Primera venta el ${shortDate(launch.sales.first_at)}` : "Todavía sin ventas",
+    source: "Se marca sola con la primera venta real confirmada en un POS de este cliente. Una cafetería puede vender si tiene una caja con personal y productos disponibles.",
+    rows: cafs.map(c => ({ key: c.id, name: c.name, meta: !c.counts ? "Sin datos de la cafetería" : sellable(c) ? (c.status?.state === "ready" ? "Puede vender y encontrar estudiantes" : "Puede vender; el POS aún no encuentra estudiantes") : "Le falta caja con personal o productos", status: !c.counts ? "—" : sellable(c) ? "Puede vender" : "Bloqueada", tone: !c.counts ? "muted" : sellable(c) ? "ok" : "warn", href: cafeteriaHref(id, c.id, "transacciones") })),
+    actions: [] };
+  return out;
+}
+
 export function SetupMap({ customer, launch, readinessFailed, services, canManage = false }: { customer: CustomerOverview; launch: CustomerReadiness | null; readinessFailed: boolean; services: CafeteriaService[] | null; canManage?: boolean }) {
   const id = customer.account.id;
   const counts = { school_count: customer.schools.length, location_count: customer.schools.reduce((n, s) => n + s.locations.length, 0), cafeteria_count: customer.schools.reduce((n, s) => n + s.locations.reduce((m, l) => m + l.cafeterias.length, 0), 0) };
@@ -66,16 +125,19 @@ export function SetupMap({ customer, launch, readinessFailed, services, canManag
   const items = customer.account.status === "active" ? todos(id, steps, services, canManage) : [];
   const owners = (["PIKAS", "cafeteria", "colegio"] as Owner[]).filter(o => items.some(i => i.owner === o));
   const sold = !!launch?.sales.first_at, known = !!launch || !!services?.length, inactive = customer.account.status !== "active";
-  return <div className="space-y-5">
+  const panels = buildPanels(customer, launch, services);
+  const staffed = launch?.registers.staffed ?? 0, students = services?.reduce((n, s) => n + (s.status?.enabled_students ?? 0), 0) ?? 0;
+  return <ResumenPanels panels={panels}><div className="space-y-5">
+    {launch && <LaunchTrack steps={steps!} done={status === "operating" && steps!.every(s => s.state === "complete")} firstSale={launch.sales.first_at} />}
+    {!launch && readinessFailed && <ErrorState title="No pudimos cargar la puesta en marcha de este cliente." description="Actualiza la página para intentarlo de nuevo. El resto del cliente se muestra con normalidad." />}
+
+    <div className="rs-split">
     {(known || inactive) && <section aria-labelledby="resumen-todo" className="rs-todo card p-5" data-empty={items.length === 0 || undefined}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1 basis-64"><h2 id="resumen-todo" className="text-lg font-bold">{inactive ? "Puesta en marcha en pausa" : items.length ? "Qué falta para que opere" : sold ? "Operando" : "Todo listo para vender"}</h2>
-          <p className="mt-1 text-sm text-slate-600">{customer.account.status !== "active"
-            ? <>La puesta en marcha queda en pausa. El cliente no está activo; su estado se administra en <Link className="font-bold underline" href={workspaceHref(id, "estado")}>Estado</Link>.</>
-            : items.length ? `${plural(items.length, "pendiente", "pendientes")}, ordenados por quién lo completa. Toca cualquiera para ir directo.`
-            : sold ? "La puesta en marcha está completa y ya hubo ventas reales." : "Nada pendiente. La puesta en marcha se completa sola con la primera venta real en el POS."}</p></div>
-        {status && customer.account.status === "active" && <div className="flex flex-wrap items-center gap-2"><LaunchPill status={status} lifecycle={customer.account.status} />{steps && <StepMeter steps={steps} />}</div>}
-      </div>
+      <h2 id="resumen-todo" className="text-lg font-bold">{inactive ? "Puesta en marcha en pausa" : items.length ? `Qué falta para que opere · ${items.length}` : sold ? "Operando" : "Todo listo para vender"}</h2>
+      <p className="mt-1 text-sm text-slate-600">{inactive
+        ? <>La puesta en marcha queda en pausa. El cliente no está activo; su estado se administra en <Link className="font-bold underline" href={workspaceHref(id, "estado")}>Estado</Link>.</>
+        : items.length ? "Ordenado por quién lo completa. Toca cualquiera para ir directo."
+        : sold ? "La puesta en marcha está completa y ya hubo ventas reales." : "Nada pendiente. La puesta en marcha se completa sola con la primera venta real en el POS."}</p>
       {owners.map(o => <div key={o} className="rs-group" data-owner={o}>
         <p className="rs-owner">{ownerLabel[o]}{o === "cafeteria" && canManage ? <span className="rs-owner-note"> · puedes ayudar desde Operación</span> : o === "colegio" ? <span className="rs-owner-note"> · PIKAS solo ve el estado</span> : null}</p>
         <ul className="rs-items">{items.filter(i => i.owner === o).map(i => <li key={i.key} data-tone={i.tone}>
@@ -83,50 +145,52 @@ export function SetupMap({ customer, launch, readinessFailed, services, canManag
             : <div className="rs-item"><span className="rs-item-text"><span className="rs-item-title">{i.title}</span><span className="rs-item-detail">{i.detail}</span></span></div>}
         </li>)}</ul>
       </div>)}
-      {items.length > 0 && launch && !sold && <p className="mt-3 text-xs text-slate-500">Después: la primera venta real en el POS completa la puesta en marcha sola.</p>}
     </section>}
 
     <section aria-labelledby="resumen-glance" className="card p-5">
       <h2 id="resumen-glance" className="text-lg font-bold">De un vistazo</h2>
-      <p className="mt-1 text-sm text-slate-600">{structureSummary(counts)}</p>
+      <p className="mt-1 text-sm text-slate-600">{structureSummary(counts)} · toca un número para ver de dónde sale.</p>
       <ul className="rs-tiles">
-        <Tile href={workspaceHref(id, "estructura")} value={counts.cafeteria_count} label={counts.cafeteria_count === 1 ? "Cafetería" : "Cafeterías"} sub={`${plural(counts.location_count, "sede", "sedes")} · ${plural(counts.school_count, "colegio", "colegios")}`} />
-        <Tile href={workspaceHref(id, undefined, "administrador-inicial")} value={customer.administrators.length} label={customer.administrators.length === 1 ? "Administrador" : "Administradores"} sub="con acceso al cliente" warn={customer.administrators.length === 0} />
-        {launch && <Tile href={workspaceHref(id, undefined, "customer-access")} value={launch.staff.active_pos} label="Personal de caja" sub={launch.staff.pending_invitations ? plural(launch.staff.pending_invitations, "invitación pendiente", "invitaciones pendientes") : "con acceso al POS"} warn={launch.staff.active_pos === 0} />}
-        {launch && <Tile href={services?.length === 1 ? cafeteriaHref(id, services[0].id, "cajas") : "#por-cafeteria"} value={launch.registers.staffed} label={launch.registers.staffed === 1 ? "Caja lista" : "Cajas listas"} sub={`de ${plural(launch.registers.active, "caja activa", "cajas activas")}`} warn={launch.registers.staffed === 0} />}
-        {launch && <Tile href={services?.length === 1 ? cafeteriaHref(id, services[0].id, "productos") : "#por-cafeteria"} value={launch.products.available} label="Productos" sub="disponibles para vender" warn={launch.products.available === 0} />}
-        {services && services.some(s => s.status) && <Tile href="#por-cafeteria" value={services.reduce((n, s) => n + (s.status?.enabled_students ?? 0), 0)} label="Estudiantes" sub="habilitados en el POS" warn={services.some(s => s.status && s.status.state !== "ready")} />}
+        <Tile panel="cafeterias" href={workspaceHref(id, "estructura")} value={counts.cafeteria_count} label={counts.cafeteria_count === 1 ? "Cafetería" : "Cafeterías"} sub={plural(counts.location_count, "sede", "sedes")} />
+        <Tile panel="admin" href={workspaceHref(id, undefined, "administrador-inicial")} value={customer.administrators.length} label={customer.administrators.length === 1 ? "Administrador" : "Administradores"} sub="con acceso" warn={customer.administrators.length === 0} />
+        {launch && <Tile panel="personal" href={workspaceHref(id, undefined, "customer-access")} value={launch.staff.active_pos} label="Personal de caja" sub={launch.staff.pending_invitations ? plural(launch.staff.pending_invitations, "invitación pendiente", "invitaciones pendientes") : "con acceso al POS"} warn={launch.staff.active_pos === 0} />}
+        {launch && <Tile panel="cajas" href="#por-cafeteria" value={`${staffed}/${launch.registers.active}`} label="Cajas listas" sub="con personal" warn={staffed === 0 || services?.some(s => s.counts && s.counts.staffedRegisters === 0)} />}
+        {launch && <Tile panel="productos" href="#por-cafeteria" value={launch.products.available} label="Productos" sub="disponibles" warn={launch.products.available === 0 || services?.some(s => s.counts && s.counts.products === 0)} />}
+        {services && services.some(s => s.status) && <Tile panel="estudiantes" href="#por-cafeteria" value={students} label="Estudiantes" sub="habilitados" warn={services.some(s => s.status && s.status.state !== "ready")} />}
       </ul>
     </section>
+    </div>
 
     {services && <CafeteriaBreakdown accountId={id} services={services} />}
-
-    {launch ? <LaunchSteps steps={steps!} done={status === "operating" && steps!.every(s => s.state === "complete")} firstSale={launch.sales.first_at} />
-      : readinessFailed ? <ErrorState title="No pudimos cargar la puesta en marcha de este cliente." description="Actualiza la página para intentarlo de nuevo. El resto del cliente se muestra con normalidad." /> : null}
-  </div>;
+  </div></ResumenPanels>;
 }
 
-function Tile({ href, value, label, sub, warn }: { href: string; value: number; label: string; sub: string; warn?: boolean }) {
-  return <li><Link className="rs-tile" href={href} data-warn={warn || undefined}><span className="rs-tile-value">{value}</span><span className="rs-tile-label">{label}</span><span className="rs-tile-sub">{sub}</span></Link></li>;
+function Tile({ panel, href, value, label, sub, warn }: { panel: PanelKey; href: string; value: number | string; label: string; sub: string; warn?: boolean }) {
+  return <li><PanelTrigger panel={panel} className="rs-tile" href={href} label={`${label}: ${value}. Ver de dónde sale`} data-warn={warn || undefined}><span className="rs-tile-value">{value}</span><span className="rs-tile-label">{label}</span><span className="rs-tile-sub">{sub}</span></PanelTrigger></li>;
 }
 
-// Each cafetería on its own row with four clickable facts. Student facts are School-owned (status only).
+// Each cafetería on its own card: a readiness bar and four facts, each opening its panel.
 export function CafeteriaBreakdown({ accountId, services }: { accountId: string; services: CafeteriaService[] }) {
-  return <section id="por-cafeteria" aria-labelledby="caf-title" className="card scroll-mt-24 space-y-3 p-5">
-    <div id="servicio-estudiantes" className="scroll-mt-24"><h2 id="caf-title" className="text-lg font-bold">Por cafetería</h2>
-      <p className="text-sm text-slate-600">Toca cualquier dato para abrir esa parte de la cafetería.</p></div>
+  return <section id="por-cafeteria" aria-labelledby="caf-title" className="scroll-mt-24 space-y-3">
+    <div id="servicio-estudiantes" className="scroll-mt-24"><h2 id="caf-title" className="text-lg font-bold">Por cafetería</h2></div>
     {services.length === 0 ? <EmptyState title="Este cliente aún no tiene cafeterías activas." description="Cada cafetería aparece aquí cuando la estructura tenga una cafetería activa." />
       : <ul className="rs-cafs" aria-label="Estado por cafetería">{services.map(s => {
         const copy = s.status ? studentServiceCopy(s.status, s.school, s.name) : null, k = s.counts;
-        return <li key={s.id} className="rs-caf">
-          <div className="flex flex-wrap items-baseline justify-between gap-2"><p className="font-bold">{s.name} <span className="font-normal text-slate-600">· {s.location}</span></p>
-            <Link className="net-action" href={cafeteriaHref(accountId, s.id)}>Ver operación<span className="sr-only"> de {s.name}</span></Link></div>
-          <ul className="rs-facts">
-            {k && <Fact href={cafeteriaHref(accountId, s.id, "cajas")} ok={k.staffedRegisters > 0} label="Cajas" value={k.registers === 0 ? "Ninguna" : `${k.staffedRegisters} de ${k.registers} con personal`} />}
-            {k && <Fact href={cafeteriaHref(accountId, s.id, "personal")} ok={k.staff > 0} label="Personal" value={k.staff === 0 ? (k.pendingInvites ? plural(k.pendingInvites, "invitación pendiente", "invitaciones pendientes") : "Nadie") : `${plural(k.staff, "persona", "personas")}${k.pendingInvites ? ` · ${k.pendingInvites} pend.` : ""}`} />}
-            {k && <Fact href={cafeteriaHref(accountId, s.id, "productos")} ok={k.products > 0} label="Productos" value={k.products === 0 ? "Ninguno disponible" : `${k.products} disponibles`} />}
-            <Fact href={cafeteriaHref(accountId, s.id)} ok={copy ? copy.tone === "ready" : null} label="Estudiantes · colegio" value={copy ? copy.label : s.read === "unavailable" ? "No pudimos consultar" : "Sin estado informado"} />
-          </ul>
+        const facts: [PanelKey, string, string, boolean | null, string][] = [
+          ...(k ? [["cajas", "Cajas", k.registers === 0 ? "Ninguna" : `${k.staffedRegisters} de ${k.registers} con personal`, k.staffedRegisters > 0, cafeteriaHref(accountId, s.id, "cajas")],
+            ["personal", "Personal", k.staff === 0 ? (k.pendingInvites ? plural(k.pendingInvites, "invitación pendiente", "invitaciones pendientes") : "Nadie") : `${plural(k.staff, "persona", "personas")}${k.pendingInvites ? ` · ${k.pendingInvites} pend.` : ""}`, k.staff > 0, cafeteriaHref(accountId, s.id, "personal")],
+            ["productos", "Productos", k.products === 0 ? "Ninguno disponible" : `${k.products} disponibles`, k.products > 0, cafeteriaHref(accountId, s.id, "productos")]] as [PanelKey, string, string, boolean, string][] : []),
+          ["estudiantes", "Estudiantes · colegio", copy ? copy.label : s.read === "unavailable" ? "No pudimos consultar" : "Sin estado informado", copy ? copy.tone === "ready" : null, cafeteriaHref(accountId, s.id)]];
+        const missing = facts.filter(f => f[3] === false).length;
+        return <li key={s.id} className="rs-caf card">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0"><h3 className="text-base font-bold">{s.name}</h3><p className="text-sm text-slate-600">Sede {s.location}</p></div>
+            <div className="flex items-center gap-3"><span className="rs-pill" data-tone={missing ? "warn" : "ok"}>{missing ? plural(missing, "cosa pendiente", "cosas pendientes") : "Lista"}</span>
+              <Link className="net-action" href={cafeteriaHref(accountId, s.id)}>Abrir<span className="sr-only"> {s.name}</span></Link></div>
+          </div>
+          <p className="rs-bar" aria-hidden>{facts.map(f => <i key={f[0]} data-ok={f[3] === null ? undefined : f[0] === "estudiantes" && !f[3] ? "school" : String(f[3])} />)}</p>
+          <ul className="rs-facts">{facts.map(([panel, label, value, ok, href]) =>
+            <li key={panel}><PanelTrigger panel={panel} className="rs-fact" href={href} label={`${s.name} · ${label}: ${value}`} data-ok={ok === null ? undefined : panel === "estudiantes" && !ok ? "school" : String(ok)}><span className="rs-fact-label">{label}</span><span className="rs-fact-value">{value}</span></PanelTrigger></li>)}</ul>
           {copy && copy.tone !== "ready" && <p className="text-sm text-slate-700">{copy.detail}</p>}
           {!copy && <p className="text-sm text-slate-700">{s.read === "unavailable" ? "No pudimos consultar el estado de esta cafetería ahora." : "Esta cafetería todavía no informa el estado del servicio a estudiantes."}</p>}
         </li>; })}</ul>}
@@ -134,24 +198,20 @@ export function CafeteriaBreakdown({ accountId, services }: { accountId: string;
   </section>;
 }
 
-function Fact({ href, ok, label, value }: { href: string; ok: boolean | null; label: string; value: string }) {
-  return <li><Link className="rs-fact" href={href} data-ok={ok === null ? undefined : String(ok)}><span className="rs-fact-label">{label}</span><span className="rs-fact-value">{value}</span></Link></li>;
-}
-
-// The full launch checklist: open steps first-class; completed steps collapse once anything is pending.
-function LaunchSteps({ steps, done, firstSale }: { steps: Step[]; done: boolean; firstSale: string | null }) {
-  const row = (s: Step, i: number) => <li key={s.key} data-state={s.state}>
-    <span className="net-step-mark" aria-hidden>{s.state === "complete" ? "✓" : s.state === "attention" ? "!" : i + 1}</span>
-    <div className="min-w-0 flex-1"><p className="font-bold">{s.label} <span className="net-step-state">{s.state === "complete" ? "Completo" : s.state === "attention" ? "Requiere atención" : "Pendiente"}</span></p><p className="text-sm text-slate-700">{s.detail}</p></div>
-    {s.action && <Link className="net-action" href={s.action.href}>{s.state === "complete" ? "Ver" : s.action.label}<span className="sr-only"> · {s.label}</span></Link>}
-  </li>;
+// Puesta en marcha as a track of steps; each step opens the panel behind it.
+function LaunchTrack({ steps, done, firstSale }: { steps: Step[]; done: boolean; firstSale: string | null }) {
   const complete = steps.filter(s => s.state === "complete").length;
   return <section id="puesta-en-marcha" aria-labelledby="launch-title" className="card scroll-mt-24 p-5">
-    <h2 id="launch-title" className="text-lg font-bold">Puesta en marcha · {complete} de {steps.length} pasos</h2>
-    <p className="text-sm text-slate-600">{done && firstSale ? "Completa: ya hubo ventas reales." : "Los 7 pasos de PIKAS para dejar el cliente operando."}</p>
-    <details className="mt-2" open={!done && complete < 3}>
-      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold">Ver todos los pasos</summary>
-      <ol className="net-steps">{steps.map(row)}</ol>
-    </details>
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h2 id="launch-title" className="text-lg font-bold">Puesta en marcha · {complete} de {steps.length}</h2>
+      <p className="text-sm text-slate-600">{done && firstSale ? `Completa: primera venta el ${shortDate(firstSale)}.` : "Toca un paso para ver qué hay detrás."}</p>
+    </div>
+    <ol className="rs-track">{steps.map((s, i) => <li key={s.key} data-state={s.state} data-owner={s.owner === "colegio" ? "colegio" : undefined}>
+      <PanelTrigger panel={stepPanel[s.key]} className="rs-step" href={s.action?.href ?? "#puesta-en-marcha"} label={`${s.label}: ${s.state === "complete" ? "completo" : s.state === "attention" ? "requiere atención" : "pendiente"}. ${s.detail}`}>
+        <span className="rs-step-mark" aria-hidden>{s.state === "complete" ? "✓" : s.state === "attention" ? "!" : i + 1}</span>
+        <span className="rs-step-label">{s.label}</span>
+        <span className="rs-step-detail">{s.detail}</span>
+      </PanelTrigger>
+    </li>)}</ol>
   </section>;
 }

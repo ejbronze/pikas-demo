@@ -22,7 +22,7 @@ import { CustomerOperationsEntry } from "../../../../components/platform/custome
 import { cafeteriaHref } from "../../../../components/platform/customer-operations";
 import { CustomerContextBar } from "../../../../components/platform/customer-context";
 import { StructureStatusAction } from "../../../../components/platform/structure-status-action";
-import { SetupMap, cafeteriaCounts, type CafeteriaService } from "../../../../components/platform/customer-resumen";
+import { SetupMap, cafeteriaCounts, cafeteriaDetail, type CafeteriaService } from "../../../../components/platform/customer-resumen";
 import { InitialAdministrator } from "../../../../components/platform/initial-administrator";
 import { activityLabel, customerActivity, isWorkspaceSection, workspaceHref, type WorkspaceSection } from "../../../../lib/platform/workspace";
 
@@ -59,7 +59,7 @@ export default async function CustomerPage({ params, searchParams }: { params: P
     const services: CafeteriaService[] | null = showOperations ? await Promise.all(activeCafeterias.slice(0, 8).map(async c => {
       const read = await readPlatform(session, CUSTOMER_OPERATIONS_READ, "platform_support_cafeteria_read", { p_account_id: customer.account.id, p_cafeteria_id: c.id }, supportCafeteriaReadSchema);
       const own = read.kind === "ready" && read.value?.scope?.cafeteria_id === c.id ? read.value : null;
-      return { id: c.id, name: c.name, location: c.place, school: c.school, status: own ? own.student_service ?? null : null, read: read.kind === "ready" ? "ready" as const : "unavailable" as const, counts: own ? cafeteriaCounts(own) : null };
+      return { id: c.id, name: c.name, location: c.place, school: c.school, status: own ? own.student_service ?? null : null, read: read.kind === "ready" ? "ready" as const : "unavailable" as const, counts: own ? cafeteriaCounts(own) : null, detail: own ? cafeteriaDetail(own) : null };
     })) : null;
     body = <SetupMap customer={customer} launch={launch} readinessFailed={!!readiness && !launch} services={isCustomer ? services : null} canManage={can(CUSTOMER_OPERATIONS_MANAGE) && active} />;
   } else if (section === "estructura") {
