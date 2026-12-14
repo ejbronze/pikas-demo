@@ -3,7 +3,7 @@ import Link from "next/link";
 import { attentionItems, completeCount, ownerText, customerHref, launchLabel, launchStatus, networkSummary, nextStep, readinessSteps, shortDate,
   type CustomerReadiness, type LaunchStatus, type Readiness, type Step } from "../../lib/platform/readiness";
 import { statusLabel } from "../../lib/platform/customer-contracts";
-import { TraceLink } from "../report-frame";
+import { CopyButton, NetworkBoard } from "./network-board";
 
 // PIKAS UX 2. Presentation only (Inicio previews the 3 most recent activity events): every state comes from lib/platform/readiness over the
 // platform_customer_readiness facts. Status is always written as text, never color alone.
@@ -23,7 +23,7 @@ export function StepMeter({ steps }: { steps: Step[] }) {
 
 export type RecentCustomer = { account_id: string; name: string; label: string; when: string };
 export function PlatformCockpit({ data, activity, recent = null, canAdd, demoHref }: { data: Readiness; activity: ActivityItem[] | null; recent?: RecentCustomer[] | null; canAdd: boolean; demoHref: string | null }) {
-  const summary = networkSummary(data.customers), attention = attentionItems(data.customers);
+  const inactive = networkSummary(data.customers).inactive;
   const rows = data.customers.map(c => { const steps = readinessSteps(c); return { c, steps, status: launchStatus(c, steps) }; })
     .sort((a, b) => order[a.status] - order[b.status] || a.c.name.localeCompare(b.c.name, "es"));
   return <div className="net space-y-5">
@@ -32,30 +32,18 @@ export function PlatformCockpit({ data, activity, recent = null, canAdd, demoHre
       <div className="flex flex-wrap gap-2">{canAdd && <Link className="btn" href="/platform/clientes/nuevo">Agregar colegio</Link>}<Link className="btn-secondary" href="/platform/clientes">Ver clientes</Link></div>
     </header>
 
-    <section aria-label="Resumen de la red" className="net-band">
-      <dl className="net-figures">
-        {/* Each figure opens Reportes / Clientes filtered to exactly the customers it counts (same read, same derivation). */}
-        <div><dt>Clientes activos</dt><dd className="num-display"><TraceLink href={`${reports}?status=active`} label={`${summary.active} clientes activos: ver el reporte de clientes`}>{summary.active}</TraceLink></dd></div>
-        <div><dt>En configuración</dt><dd className="num-display"><TraceLink href={`${reports}?readiness=configuring`} label={`${summary.configuring} en configuración: ver esos clientes`}>{summary.configuring}</TraceLink></dd></div>
-        <div><dt>Listos para operar</dt><dd className="num-display"><TraceLink href={`${reports}?readiness=ready`} label={`${summary.ready} listos para operar: ver esos clientes`}>{summary.ready}</TraceLink></dd></div>
-        <div><dt>Operando</dt><dd className="num-display"><TraceLink href={`${reports}?readiness=operating`} label={`${summary.operating} operando: ver esos clientes`}>{summary.operating}</TraceLink></dd></div>
-      </dl>
-      <p className="net-band-note">Operando: con al menos una venta real. {summary.inactive > 0 ? `${summary.inactive} ${summary.inactive === 1 ? "cliente suspendido o cerrado no se cuenta" : "clientes suspendidos o cerrados no se cuentan"}. ` : ""}Las demostraciones no se cuentan.</p>
-    </section>
-
     {data.customers.length === 0 ? <div className="net-empty"><PikasMascot id="EMP-02" size={120} className="sch-mascot" />
         <div><p className="font-bold">Todavía no hay clientes en la red.</p><p className="text-sm text-slate-600">Cuando agregues el primer colegio, aquí verás su puesta en marcha y lo que necesita.</p></div></div>
-      : <section aria-labelledby="net-attention" className={attention.length ? "net-attention" : "net-panel"}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 id="net-attention" className="net-h2">{attention.length ? `Requiere atención · ${attention.length}` : "Todo en orden"}</h2>
-          {attention.length > 0 && <Link className="net-action" href={`${reports}?attention=1`}>Ver en Reportes</Link>}</div>
-        {attention.length === 0 ? <p className="net-calm"><span aria-hidden>✓</span> Ningún cliente activo tiene pasos de puesta en marcha pendientes.</p>
-          : <ul className="net-list">{attention.map(item => <li key={item.customer.account_id} data-severity={item.severity}>
-            <div className="min-w-0 flex-1"><p className="font-bold break-words">{item.customer.name}</p>
-              <p className="net-issue-tag">{item.severity === "attention" ? "Requiere atención" : "Siguiente paso"} · {item.step.label} · {ownerText[item.step.owner]}</p>
-              <p className="net-issue">{item.step.detail}</p></div>
-            <div className="net-item-end">{item.others.length > 0 && <span className="net-more">+{item.others.length} {item.others.length === 1 ? "pendiente" : "pendientes"}</span>}
-              <Link className="net-action" href={customerHref(item.customer.account_id, "puesta-en-marcha")}>Abrir puesta en marcha<span className="sr-only"> de {item.customer.name}</span></Link></div></li>)}</ul>}
-      </section>}
+      : <PendingByOwner customers={data.customers} />}
+
+    {data.customers.length > 0 && <NetworkBoard reportsHref={reports} customers={rows.map(({ c, steps, status }) => { const next = nextStep(steps); return { id: c.account_id, name: c.name, code: c.code, href: customerHref(c.account_id), launch: status,
+      launchLabel: status === "inactive" ? statusLabel[c.status] ?? c.status : launchLabel[status], progress: `${completeCount(steps)} de ${steps.length} listos`,
+      next: status === "operating" ? (c.sales.last_at ? `Última venta: ${shortDate(c.sales.last_at)}` : "") : status === "ready" ? "Esperando la primera venta" : status === "inactive" ? "Sin acciones de puesta en marcha" : next ? `Siguiente: ${next.label} · ${ownerText[next.owner]}` : "" }; })}
+      cafeterias={data.customers.some(c => c.cafeterias) ? data.customers.filter(c => c.status === "active").flatMap(c => (c.cafeterias ?? []).map(x => ({ id: x.cafeteria_id, name: x.name, place: x.location ?? "", customerId: c.account_id, customer: c.name, href: customerHref(c.account_id, "servicio-estudiantes"),
+        cajas: x.registers_active ? `${x.registers_staffed} de ${x.registers_active}` : "Ninguna", cajasOk: x.registers_staffed > 0, products: x.products_available,
+        students: x.student_service === "ready" ? `${x.enabled_students} habilitados` : studentShort[x.student_service] ?? "Requiere acción", studentsOk: x.student_service === "ready", sellable: x.registers_staffed > 0 && x.products_available > 0 }))) : null} />}
+    {data.customers.length > 0 && <p className="text-sm text-slate-600">Operando: con al menos una venta real. {inactive > 0 ? `${inactive} ${inactive === 1 ? "cliente suspendido o cerrado no se cuenta" : "clientes suspendidos o cerrados no se cuentan"}. ` : ""}Las demostraciones no se cuentan.</p>}
+    {data.truncated && <p className="text-sm text-slate-600">Se muestran los primeros 200 clientes. Usa Clientes para buscar el resto.</p>}
 
     {recent && recent.length > 0 && <section aria-labelledby="net-recent" className="net-panel">
       <h2 id="net-recent" className="net-h2">Clientes con actividad reciente</h2>
@@ -63,16 +51,6 @@ export function PlatformCockpit({ data, activity, recent = null, canAdd, demoHre
       <ul className="net-rows" aria-label="Clientes con actividad reciente">{recent.map(r => <li key={r.account_id}>
         <div className="min-w-0 flex-1"><Link className="font-bold break-words text-[var(--primary)] hover:underline" href={customerHref(r.account_id)}>{r.name}</Link><span className="block text-xs text-slate-500">{r.label} · {r.when}</span></div>
         <Link className="net-action" href={customerHref(r.account_id)}>Abrir<span className="sr-only"> {r.name}</span></Link></li>)}</ul>
-    </section>}
-    {data.customers.length > 0 && <section aria-labelledby="net-customers" className="net-panel">
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 id="net-customers" className="net-h2">Clientes</h2><Link className="net-action" href="/platform/clientes">Buscar y filtrar</Link></div>
-      <ul className="net-rows">{rows.map(({ c, steps, status }) => { const next = nextStep(steps); return <li key={c.account_id}>
-        <div className="min-w-0 flex-1"><Link className="font-bold break-words text-[var(--primary)] hover:underline" href={customerHref(c.account_id)}>{c.name}</Link>
-          <span className="block text-xs text-slate-500">Código interno {c.code}</span></div>
-        <div className="net-row-meta"><LaunchPill status={status} lifecycle={c.status} /><StepMeter steps={steps} /></div>
-        <p className="net-row-next">{status === "operating" ? (c.sales.last_at ? `Última venta: ${shortDate(c.sales.last_at)}` : "") : status === "ready" ? "Esperando la primera venta" : status === "inactive" ? "Sin acciones de puesta en marcha" : next ? `Siguiente: ${next.label}` : ""}</p>
-      </li>; })}</ul>
-      {data.truncated && <p className="text-sm text-slate-600">Se muestran los primeros 200 clientes. Usa Clientes para buscar el resto.</p>}
     </section>}
 
     <div className="grid gap-5 lg:grid-cols-12">
@@ -90,6 +68,41 @@ export function PlatformCockpit({ data, activity, recent = null, canAdd, demoHre
   </div>;
 }
 const reports = "/platform/reportes/clientes";
+const studentShort: Record<string, string> = { not_shared: "No compartida", sharing_revoked: "Compartición revocada", identification_not_shared: "Sin identificación", no_students: "Sin estudiantes", no_students_enabled: "0 habilitados" };
+
+// What is pending across the network, grouped by who has to act. School-owned student service is per
+// cafetería (when the per-cafetería facts are known); each School item carries a ready reminder to copy.
+function PendingByOwner({ customers }: { customers: CustomerReadiness[] }) {
+  const attention = attentionItems(customers);
+  type Item = { key: string; customer: CustomerReadiness; title: string; detail: string; severity: "attention" | "pending"; copy?: string };
+  const groups: Record<"PIKAS" | "cafetería" | "colegio", Item[]> = { PIKAS: [], "cafetería": [], colegio: [] };
+  for (const c of customers.filter(x => x.status === "active")) {
+    for (const s of readinessSteps(c)) {
+      if (s.state === "complete" || s.key === "venta" || s.key === "estudiantes") continue;
+      groups[s.owner].push({ key: `${c.account_id}-${s.key}`, customer: c, title: s.label, detail: s.detail, severity: s.state === "attention" ? "attention" : "pending" });
+    }
+    const waiting = (c.cafeterias ?? []).filter(x => x.student_service !== "ready");
+    if (waiting.length) groups.colegio.push({ key: `${c.account_id}-est`, customer: c, title: "Estudiantes", severity: "pending",
+      detail: `${waiting.map(x => `${x.name}: ${studentShort[x.student_service] ?? "requiere acción"}`).join(" · ")}`,
+      copy: `Hola. Para que el POS de PIKAS encuentre a los estudiantes en ${waiting.map(x => x.name).join(" y ")}, el colegio debe compartir la cafetería con «Identificación básica» y habilitar a los estudiantes desde su panel de PIKAS (Cafeterías). ¡Gracias!` });
+  }
+  const total = groups.PIKAS.length + groups["cafetería"].length + groups.colegio.length;
+  const label = { PIKAS: "Lo haces tú (PIKAS)", "cafetería": "Esperando a la cafetería · puedes ayudar", colegio: "Esperando al colegio" } as const;
+  return <section aria-labelledby="net-attention" className={total ? "net-attention" : "net-panel"}>
+    <div className="flex flex-wrap items-baseline justify-between gap-2"><h2 id="net-attention" className="net-h2">{total ? `Requiere atención · ${total}` : "Todo en orden"}</h2>
+      {attention.length > 0 && <Link className="net-action" href={`${reports}?attention=1`}>Ver en Reportes</Link>}</div>
+    {total === 0 ? <p className="net-calm"><span aria-hidden>✓</span> Ningún cliente activo tiene pasos de puesta en marcha pendientes.</p>
+      : (["PIKAS", "cafetería", "colegio"] as const).filter(o => groups[o].length).map(o => <div key={o} className="nb-group" data-owner={o}>
+        <p className="rs-owner">{label[o]}</p>
+        <ul className="net-list">{groups[o].map(i => <li key={i.key} data-severity={i.severity}>
+          <div className="min-w-0 flex-1"><p className="font-bold break-words">{i.customer.name}</p>
+            <p className="net-issue-tag">{i.severity === "attention" ? "Requiere atención" : "Pendiente"} · {i.title}</p>
+            <p className="net-issue">{i.detail}</p></div>
+          <div className="net-item-end">{i.copy && <CopyButton text={i.copy} label="Copiar recordatorio" />}
+            <Link className="net-action" href={customerHref(i.customer.account_id, o === "colegio" ? "servicio-estudiantes" : "puesta-en-marcha")}>Abrir<span className="sr-only"> {i.customer.name}</span></Link></div></li>)}</ul>
+      </div>)}
+  </section>;
+}
 const order: Record<LaunchStatus, number> = { configuring: 0, ready: 1, operating: 2, inactive: 3 };
 
 // Puesta en marcha on the customer page. Links to the existing controls; never repeats their forms.

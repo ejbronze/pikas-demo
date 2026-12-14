@@ -23,7 +23,7 @@ export const readinessSchema = z.object({ customers: z.array(customerReadinessSc
 // Cajas and Productos must hold for EVERY operating cafetería, and a School-owned Estudiantes step is added:
 // "Listo para operar" then means every cafetería can sell and find students, not just the first one.
 export type CafeteriaFacts = { cafeteria_id: string; name: string; operating: boolean; registers_active: number; registers_staffed: number; products_available: number;
-  operationally_ready: boolean; student_service: string; enabled_students: number };
+  operationally_ready: boolean; student_service: string; enabled_students: number; school?: string; location?: string };
 export type CustomerReadiness = z.infer<typeof customerReadinessSchema> & { cafeterias?: CafeteriaFacts[] };
 // Args for the per-cafetería facts read (platform_network_report): today's period, real customers only.
 export const CAFETERIA_FACTS_ARGS = { p_period: "today", p_from: null, p_to: null, p_include_demo: false } as const;
@@ -32,7 +32,7 @@ export function withCafeterias<T extends { customers: CustomerReadiness[] }>(rea
   const by = new Map(network.customers.map(c => [c.account_id, c.cafeterias.filter(x => x.operating)] as const));
   return { ...readiness, customers: readiness.customers.map(c => by.has(c.account_id) ? { ...c, cafeterias: by.get(c.account_id) } : c) };
 }
-export type Readiness = z.infer<typeof readinessSchema>;
+export type Readiness = Omit<z.infer<typeof readinessSchema>, "customers"> & { customers: CustomerReadiness[] };
 
 export type StepKey = "perfil" | "estructura" | "administrador" | "personal" | "cajas" | "productos" | "estudiantes" | "venta";
 export type StepState = "complete" | "pending" | "attention";
